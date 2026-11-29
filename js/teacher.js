@@ -6,8 +6,7 @@
     let rows = [];
     let grader = null;
     let timer = null;
-    let pickedId = null; // 한 명 선택
-    let allPicked = false; // 전체선택
+    const picked = new Set(); // 선택한 학생 (여러 명 가능)
 
     async function login() {
         pw = $('in-pw').value || pw;
@@ -146,8 +145,7 @@
         // 그 반이 이미 시험 중이면 그때 고른 유형을 보여 줌
         const e = appliedClass ? examOf(appliedClass) : null;
         $('f-set').value = e && e.state !== 'waiting' && e.set_code ? e.set_code : '';
-        pickedId = null;
-        allPicked = false;
+        picked.clear();
         render();
     });
 
@@ -170,10 +168,14 @@
     }
 
     function isPicked(x) {
-        return allPicked || x.id === pickedId;
+        return picked.has(x.id);
     }
     function pickedRows() {
-        return allPicked ? filtered() : rows.filter(function (x) { return x.id === pickedId; });
+        return filtered().filter(function (x) { return picked.has(x.id); });
+    }
+    function allPicked() {
+        const list = filtered();
+        return list.length > 0 && list.every(function (x) { return picked.has(x.id); });
     }
 
     function status(x) {
@@ -224,28 +226,25 @@
                 );
             })
             .join('');
-        $('pick-all').querySelector('.vbox').textContent = allPicked ? '✔' : '';
-        $('pick-all').classList.toggle('on', allPicked);
+        $('pick-all').querySelector('.vbox').textContent = allPicked() ? '✔' : '';
+        $('pick-all').classList.toggle('on', allPicked());
         if (!list.length) $('tbody').innerHTML = '<tr><td colspan="15" style="padding:30px;color:#888">아직 응시한 학생이 없습니다.</td></tr>';
         $('summary').textContent =
             '표시된 학생 ' + cnt.all + '명 · 제출 완료 ' + cnt.done + '명 · 응시 중/일부 제출 ' + cnt.ing + '명 · 부정행위 ' + cnt.cheat + '명 · 마지막 새로고침 ' + EE.fmtTime(new Date());
     }
 
     $('pick-all').addEventListener('click', function () {
-        allPicked = !allPicked;
-        pickedId = null;
+        const all = allPicked();
+        picked.clear();
+        if (!all) filtered().forEach(function (x) { picked.add(x.id); });
         render();
     });
     $('tbody').addEventListener('click', function (e) {
         const cell = e.target.closest('td[data-pick]');
         if (!cell) return;
         const id = Number(cell.dataset.pick);
-        if (allPicked) {
-            allPicked = false;
-            pickedId = id;
-        } else {
-            pickedId = pickedId === id ? null : id;
-        }
+        if (picked.has(id)) picked.delete(id);
+        else picked.add(id);
         render();
     });
     $('tbody').addEventListener('click', async function (e) {
@@ -255,8 +254,8 @@
         const x = rows.find(function (r) { return r.id === id; });
         if (!x) return;
         if (b.dataset.view) {
-            pickedId = x.id;
-            allPicked = false;
+            picked.clear();
+            picked.add(x.id);
             render();
             openAnswer(x);
         }
@@ -384,11 +383,12 @@
     }
 
     $('btn-answer').addEventListener('click', function () {
-        if (allPicked) {
-            alert('답안확인은 한 학생씩 할 수 있습니다. 전체선택을 풀고 한 학생만 선택하세요.');
+        const sel = pickedRows();
+        if (sel.length > 1) {
+            alert('답안확인은 한 학생씩 할 수 있습니다. 한 학생만 선택하세요. (지금 ' + sel.length + '명 선택됨)');
             return;
         }
-        const x = rows.find(function (r) { return r.id === pickedId; });
+        const x = sel[0];
         if (!x) {
             alert('표 맨 왼쪽 "선택" 칸에서 답안을 확인할 학생 한 명을 체크하세요.');
             return;
@@ -449,6 +449,34 @@
         if (tr) tr.scrollIntoView({ block: 'center' });
     });
 
+    /* ---------- 선택한 학생 기록 삭제 (삭제된 학생은 처음부터 다시 응시 가능) ---------- */
+    $('btn-delete').addEventListener('click', async function () {
+        const sel = pickedRows();
+        if (!sel.length) {
+            alert('삭제할 학생을 표 맨 왼쪽 "선택" 칸에서 체크하세요. (여러 명 선택 가능)');
+            return;
+        }
+        const names = sel.slice(0, 10).map(function (x) { return x.class + '반 ' + x.num + '번 ' + x.name; }).join('\n') + (sel.length > 10 ? '\n... 외 ' + (sel.length - 10) + '명' : '');
+        if (!confirm('선택한 학생 ' + sel.length + '명의 기록을 삭제할까요?\n\n' + names + '\n\n제출한 코드와 점수가 모두 지워지며 되돌릴 수 없습니다.\n삭제된 학생은 처음부터 다시 응시할 수 있습니다.')) return;
+        const btn = this;
+        btn.disabled = true;
+        btn.textContent = '삭제 중...';
+        let fail = 0;
+        for (let i = 0; i < sel.length; i++) {
+            try {
+                const r = await EE.rpc('ee_teacher_delete', { pw: pw, p_id: sel[i].id });
+                if (!r.ok) fail++;
+                else picked.delete(sel[i].id);
+            } catch (e) {
+                fail++;
+            }
+        }
+        await refreshQuiet();
+        btn.disabled = false;
+        btn.textContent = '삭제';
+        note((sel.length - fail) + '명의 기록을 삭제했습니다.' + (fail ? ' (' + fail + '명은 삭제하지 못했습니다. 다시 눌러 주세요)' : ''));
+    });
+
     /* ---------- 채점 ---------- */
     $('btn-grade').addEventListener('click', async function () {
         if (!pickedRows().length) {
@@ -471,7 +499,7 @@
                 await EE.rpc('ee_teacher_save_scores', { pw: pw, items: items.slice(i, i + 40) });
             }
             await refresh();
-            alert('채점이 끝났습니다. (' + (allPicked ? '전체 ' : '') + items.length + '명)');
+            alert('채점이 끝났습니다. (' + (allPicked() ? '전체 ' : '') + items.length + '명)');
         } catch (e) {
             alert('채점 실패: ' + e.message);
         }
