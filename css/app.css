@@ -79,3 +79,5 @@ table.t td.left { text-align: left; }
 
 input.fixed { background: #eef2f6; color: #333; font-weight: bold; }
 select { background: #fff; }
+.btn.final { background: #ff7a00; color: #fff; border: 2px solid #d96500; font-size: 16px; padding: 9px 20px; }
+.btn.final:hover:not(:disabled) { background: #ff8f26; }

@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>엔트리 실습 평가</title>
-<link rel="stylesheet" href="css/app.css?v=6" />
+<link rel="stylesheet" href="css/app.css?v=7" />
 </head>
 <body class="student">
 <!-- 1. 로그인 -->
@@ -22,7 +22,7 @@
       <b>주의</b>
       <ul>
         <li>평가가 시작되면 <b>창을 닫거나, 새로고침하거나, 다른 탭이나 다른 프로그램으로 이동하면</b> 부정행위로 처리되고 다시 들어올 수 없습니다.</li>
-        <li>문제마다 <b>저장 및 제출</b>은 여러 번 할 수 있습니다. 마지막으로 제출한 내용이 채점됩니다.</li>
+        <li>문제마다 <b>답안 제출</b>은 여러 번 할 수 있습니다. 2번 문제 화면의 <b>모든 답안 최종 제출</b>을 누르면 두 문제가 함께 제출됩니다. 마지막으로 제출한 내용이 채점됩니다.</li>
       </ul>
     </div>
     <button id="btn-start" class="btn primary big">평가 시작</button>
@@ -43,7 +43,8 @@
     <div class="actions">
       <span id="save-msg" class="save-msg"></span>
       <button id="btn-prev" class="btn hidden">◀ 이전 문제로</button>
-      <button id="btn-submit" class="btn submit">저장 및 제출</button>
+      <button id="btn-submit" class="btn submit">1번 답안 제출</button>
+      <button id="btn-final" class="btn final hidden">모든 답안 최종 제출</button>
       <button id="btn-next" class="btn">다음 문제로 ▶</button>
     </div>
   </header>
@@ -71,7 +72,7 @@
   </div>
 </section>
 
-<script src="js/common.js?v=6"></script>
-<script src="js/student.js?v=6"></script>
+<script src="js/common.js?v=7"></script>
+<script src="js/student.js?v=7"></script>
 </body>
 </html>

@@ -176,6 +176,8 @@
         $('pdesc').innerHTML = P.html;
         $('btn-prev').classList.toggle('hidden', p === 1);
         $('btn-next').classList.toggle('hidden', p === 2);
+        $('btn-final').classList.toggle('hidden', p === 1);
+        $('btn-submit').textContent = p + '번 답안 제출';
         try {
             if (Entry.engine && Entry.engine.state !== 'stop') Entry.engine.toggleStop();
         } catch (e) {}
@@ -203,18 +205,13 @@
         goProblem(1);
     });
 
-    $('btn-submit').addEventListener('click', async function () {
-        if (state.cheated) return;
+    async function submitProblems(list, btns) {
+        if (state.cheated) return false;
         if (state.preview) {
             flash('미리보기에서는 제출되지 않습니다.');
-            return;
+            return false;
         }
-        const btn = this;
-        if (state.problem === 2) {
-            const unsolved = unsolvedProblems();
-            if (unsolved.length && !(await ask('아직 풀지 않은 문제가 있습니다. (' + unsolved.join(', ') + '번)<br><b>정말 제출하시겠습니까?</b>'))) return;
-        }
-        btn.disabled = true;
+        btns.forEach(function (b) { b.disabled = true; });
         $('save-msg').textContent = '제출 중...';
         try {
             if (Entry.engine && Entry.engine.state !== 'stop') Entry.engine.toggleStop();
@@ -224,34 +221,41 @@
             project = Entry.exportProject();
         } catch (e) {
             $('save-msg').textContent = '코드를 읽지 못했습니다. 다시 눌러 주세요.';
-            btn.disabled = false;
-            return;
+            btns.forEach(function (b) { b.disabled = false; });
+            return false;
         }
+        let ok = true;
         try {
-            const r = await EE.rpc('ee_submit', { p_token: state.token, p_problem: state.problem, p_project: project });
-            if (r.locked) {
-                state.armed = true;
-                cheat('잠긴 상태에서 제출 시도');
-                return;
+            for (let i = 0; i < list.length; i++) {
+                const r = await EE.rpc('ee_submit', { p_token: state.token, p_problem: list[i], p_project: project });
+                if (r.locked) {
+                    state.armed = true;
+                    cheat('잠긴 상태에서 제출 시도');
+                    return false;
+                }
+                if (!r.ok) throw new Error(r.error || '제출 실패');
+                state.submitted[list[i]] = r.at;
             }
-            if (!r.ok) throw new Error(r.error || '제출 실패');
-            state.submitted[state.problem] = r.at;
             updateSaveMsg();
-            flash(state.problem + '번 문제가 저장 및 제출되었습니다.');
         } catch (e) {
+            ok = false;
             $('save-msg').textContent = '제출 실패: ' + e.message + ' 다시 눌러 주세요.';
         }
-        btn.disabled = false;
+        btns.forEach(function (b) { b.disabled = false; });
+        return ok;
+    }
+
+    $('btn-submit').addEventListener('click', async function () {
+        const p = state.problem;
+        if (await submitProblems([p], [this])) flash(p + '번 답안이 제출되었습니다.');
     });
 
-    /* 미리보기: 주소 끝에 #preview 를 붙이면 서버 기록 없이 문제만 열어 봄 (교사 확인용) */
-    if (location.hash === '#preview') {
-        $('who').textContent = '미리보기 (제출되지 않음)';
-        state.token = null;
-        state.preview = true;
-        startExam(null);
-        $('btn-submit').addEventListener('click', function (e) {}, true);
-    }
+    $('btn-final').addEventListener('click', async function () {
+        if (state.cheated || state.preview) return submitProblems([1, 2], [this]);
+        const unsolved = unsolvedProblems();
+        if (unsolved.length && !(await ask('아직 풀지 않은 문제가 있습니다. (' + unsolved.join(', ') + '번)<br><b>정말 제출하시겠습니까?</b>'))) return;
+        if (await submitProblems([1, 2], [this, $('btn-submit')])) flash('1번, 2번 답안이 모두 최종 제출되었습니다.');
+    });
 
     /* 풀지 않은 문제: 처음 상태 그대로이거나, 1번을 한 번도 제출하지 않은 경우 */
     function unsolvedProblems() {
@@ -263,7 +267,7 @@
         const init = EE.makeProject();
         [1, 2].forEach(function (n) {
             const same = cur && EE.signature(EE.parseScript(EE.getProblemObject(cur, n))) === EE.signature(EE.parseScript(EE.getProblemObject(init, n)));
-            if (same || (n === 1 && !state.submitted[1])) out.push(n);
+            if (same) out.push(n);
         });
         return out;
     }
