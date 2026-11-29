@@ -93,8 +93,7 @@
     let exams = [];
     const EXAM_TEXT = { waiting: '시험 대기 중', running: '시험 중', ended: '시험 종료' };
     function setsText(odd, even) {
-        if (!even || even === odd) return EE.setName(odd);
-        return '홀수 ' + EE.setName(odd) + ' · 짝수 ' + EE.setName(even);
+        return '홀수: ' + EE.setName(odd) + ', 짝수: ' + EE.setName(even || odd);
     }
     function examOf(c) {
         return exams.find(function (x) { return x.grade === GRADE && x.class === Number(c); }) || null;
@@ -150,6 +149,35 @@
     }
     $('btn-exam-start').addEventListener('click', function () { examAction('start'); });
     $('btn-exam-end').addEventListener('click', function () { examAction('end'); });
+
+    /* ---------- 초기화: 조회한 반(또는 전체)의 학생 기록, 배부된 유형, 시험 상태, 인적사항 오류 ---------- */
+    $('btn-reset').addEventListener('click', function () {
+        const scope = appliedClass ? GRADE + '학년 ' + appliedClass + '반' : GRADE + '학년 전체 반(1~6반)';
+        const n = rows.filter(function (x) { return !x.pseudo && (!appliedClass || String(x.class) === appliedClass); }).length;
+        $('rs-title').textContent = scope + ' 초기화';
+        $('rs-text').innerHTML = '<b>' + EE.esc(scope) + '</b>의 학생 응시 기록 ' + n + '건(제출 코드와 점수), 시험 대기·결석 명단, 학생별로 배부된 시험 유형, 시험 상태, 인적사항 오류 표시를 모두 지웁니다.<br>' +
+            (appliedClass ? '' : '<span style="color:#c62828">특정 반만 초기화하려면 취소한 뒤 반을 고르고 조회하세요.</span>');
+        $('rs-roster').checked = false;
+        $('reset').classList.remove('hidden');
+    });
+    $('rs-cancel').addEventListener('click', function () { $('reset').classList.add('hidden'); });
+    $('rs-ok').addEventListener('click', async function () {
+        const btn = this;
+        btn.disabled = true;
+        try {
+            const r = await EE.rpc('ee_teacher_reset', { pw: pw, p_grade: GRADE, p_class: appliedClass ? Number(appliedClass) : null, p_roster: $('rs-roster').checked });
+            if (!r.ok) throw new Error('실패');
+            $('reset').classList.add('hidden');
+            picked.clear();
+            $('f-set').value = '';
+            $('f-set-even').value = '';
+            await refreshQuiet();
+            note((appliedClass ? appliedClass + '반' : '전체 반') + '을 초기화했습니다. (학생 기록 ' + r.students + '건 삭제)');
+        } catch (e) {
+            alert('초기화하지 못했습니다: ' + e.message + '\n(update_reset.sql을 실행했는지 확인해 주세요)');
+        }
+        btn.disabled = false;
+    });
     let roster = []; // 선생님이 입력한 반별 명렬
     let assigns = []; // 시험 대기·결석·골라서 시작한 학생
     let idErrors = []; // 인적사항 오류 (남의 번호나 이름으로 들어오려 한 기록)
@@ -747,7 +775,7 @@
     });
 
     /* ---------- 스프레드시트 ---------- */
-    const HEAD = ['학년', '반', '번호', '이름', '문제', '상태', '1번 제출 시각', '2번 제출 시각', '1번 제출 횟수', '2번 제출 횟수', '1번 점수', '1번 평가', '2번 점수', '2번 평가', '합계', '부정행위 사유', '1번 코드', '2번 코드'];
+    const HEAD = ['학년', '반', '번호', '이름', '응시 유형', '상태', '1번 제출 시각', '2번 제출 시각', '1번 제출 횟수', '2번 제출 횟수', '1번 점수', '1번 평가', '2번 점수', '2번 평가', '합계', '부정행위 사유', '1번 코드', '2번 코드'];
     function toRow(x) {
         const d = x.grade_detail || {};
         let c1 = '', c2 = '';
