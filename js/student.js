@@ -157,6 +157,17 @@
                 showEnded();
                 return;
             }
+            if (r.id_error) {
+                // 남의 번호나 이름으로 들어오려 한 경우 (선생님 화면에도 표시됨)
+                clearTimeout(waitTimer);
+                show('login');
+                msg.innerHTML = '<b>인적사항 오류</b><br>' + (r.kind === 'num'
+                    ? '이 번호는 이미 다른 이름으로 응시한 기록이 있습니다.'
+                    : '이 이름은 이미 다른 번호로 응시한 기록이 있습니다.') +
+                    '<br>반, 번호, 이름을 다시 확인하세요. 내 정보가 맞다면 선생님께 알려 주세요.';
+                $('btn-start').disabled = false;
+                return;
+            }
             if (r.finished) {
                 showDone('이미 답안 제출이 완료되었습니다.' + (r.finished_at ? '<br>마지막 제출 시각: ' + EE.fmtTime(r.finished_at) : ''));
                 return;

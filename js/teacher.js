@@ -22,6 +22,7 @@
             $('pw').classList.add('hidden');
             $('main').classList.remove('hidden');
             exams = r.exams || [];
+            idErrors = r.id_errors || [];
             setSets(r.sets);
             setRows(r.rows);
             startAuto();
@@ -42,6 +43,7 @@
         const r = await EE.rpc('ee_teacher_list', { pw: pw });
         if (!r.ok) throw new Error(r.error || '목록을 불러오지 못했습니다.');
         exams = r.exams || [];
+        idErrors = r.id_errors || [];
         setSets(r.sets);
         setRows(r.rows);
     }
@@ -141,6 +143,7 @@
     }
     $('btn-exam-start').addEventListener('click', function () { examAction('start'); });
     $('btn-exam-end').addEventListener('click', function () { examAction('end'); });
+    let idErrors = []; // 인적사항 오류 (남의 번호나 이름으로 들어오려 한 기록)
     let appliedClass = ''; // '조회'를 눌렀을 때 정한 반
     let appliedType = ''; // '조회'를 눌렀을 때 정한 문제 유형 ('' 전체, 'none' 기본 문제)
     function setRows(r) {
@@ -206,8 +209,35 @@
         return { t: '미응시', c: 'b-none' };
     }
 
+    /* 인적사항 오류 목록 */
+    function renderIdErrors() {
+        const box = $('id-errors');
+        const list = idErrors.filter(function (e) { return e.grade === GRADE && (!appliedClass || String(e.class) === appliedClass); });
+        box.classList.toggle('hidden', !list.length);
+        if (!list.length) return (box.innerHTML = '');
+        box.innerHTML = '<b>⚠ 인적사항 오류 ' + list.length + '건</b> <span class="detail">학생이 이미 다른 학생이 쓴 번호나 이름으로 들어오려 했습니다. 들어오지 못하게 막았습니다.</span>' +
+            '<ul>' + list.map(function (e) {
+                const why = e.kind === 'num'
+                    ? e.num + '번은 이미 <b>' + EE.esc(e.other) + '</b> 학생이 응시함'
+                    : '<b>' + EE.esc(e.name) + '</b> 이름은 이미 ' + EE.esc(e.other) + '번으로 응시함';
+                return '<li>' + EE.fmtTime(e.at) + ' · ' + e.class + '반 ' + e.num + '번 <b>' + EE.esc(e.name) + '</b> 입력 → ' + why +
+                    (e.kind === 'name' ? ' <button class="btn" data-iderr="allow" data-id="' + e.id + '" title="동명이인이면 이 번호로 응시할 수 있게 합니다">동명이인 허용</button>' : '') +
+                    ' <button class="btn" data-iderr="dismiss" data-id="' + e.id + '">확인(목록에서 지우기)</button></li>';
+            }).join('') + '</ul>';
+    }
+    $('id-errors').addEventListener('click', async function (e) {
+        const b = e.target.closest('button[data-iderr]');
+        if (!b) return;
+        b.disabled = true;
+        try {
+            await EE.rpc('ee_teacher_id_error', { pw: pw, p_id: Number(b.dataset.id), p_action: b.dataset.iderr });
+        } catch (err) {}
+        await refreshQuiet();
+    });
+
     function render() {
         renderExam();
+        renderIdErrors();
         const list = filtered();
         const cnt = { all: list.length, done: 0, cheat: 0, ing: 0 };
         $('tbody').innerHTML = list
@@ -459,6 +489,37 @@
         render();
         const tr = document.querySelector('tr.picked');
         if (tr) tr.scrollIntoView({ block: 'center' });
+    });
+
+    /* ---------- 홀수번 / 짝수번 선택 (지금 조회한 목록에서) ---------- */
+    function pickParity(odd) {
+        picked.clear();
+        filtered().forEach(function (x) { if ((x.num % 2 === 1) === odd) picked.add(x.id); });
+        render();
+    }
+    $('btn-odd').addEventListener('click', function () { pickParity(true); });
+    $('btn-even').addEventListener('click', function () { pickParity(false); });
+
+    /* ---------- 선택한 학생 부정행위 처리 (총점 2점) ---------- */
+    $('btn-cheat').addEventListener('click', async function () {
+        const sel = pickedRows();
+        if (!sel.length) {
+            alert('부정행위로 처리할 학생을 표 맨 왼쪽 "선택" 칸에서 체크하세요.');
+            return;
+        }
+        const names = sel.slice(0, 10).map(function (x) { return x.class + '반 ' + x.num + '번 ' + x.name + ' (' + EE.setName(x.set_code) + ')'; }).join('\n') + (sel.length > 10 ? '\n... 외 ' + (sel.length - 10) + '명' : '');
+        if (!confirm('선택한 학생 ' + sel.length + '명을 부정행위로 처리할까요?\n\n' + names + '\n\n두 문제 모두 기본점수만 받아 총점 2점이 되고, 시험 중이면 화면이 잠깁니다.\n(되돌리려면 그 학생의 "잠금 해제"를 누른 뒤 다시 채점하세요)')) return;
+        const btn = this;
+        btn.disabled = true;
+        try {
+            const r = await EE.rpc('ee_teacher_cheat', { pw: pw, p_ids: sel.map(function (x) { return x.id; }) });
+            if (!r.ok) throw new Error('실패');
+            await refreshQuiet();
+            note(r.count + '명을 부정행위로 처리했습니다. (총점 2점)');
+        } catch (e) {
+            alert('처리하지 못했습니다: ' + e.message + '\n(update_identity.sql을 실행했는지 확인해 주세요)');
+        }
+        btn.disabled = false;
     });
 
     /* ---------- 선택한 학생 기록 삭제 (삭제된 학생은 처음부터 다시 응시 가능) ---------- */

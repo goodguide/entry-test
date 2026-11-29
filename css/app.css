@@ -111,3 +111,7 @@ tr.picked td { background: #fff8d6; }
 .exam-state.ended { background: #c62828; }
 .btn.start { background: #43a047; color: #fff; border-color: #2e7d32; }
 .btn.end { background: #e53935; color: #fff; border-color: #b71c1c; }
+.id-errors { margin: 6px 12px; padding: 10px 14px; background: #fff3e0; border: 2px solid #ff9800; border-radius: 8px; font-size: 14px; }
+.id-errors ul { margin: 6px 0 0; padding-left: 20px; }
+.id-errors li { margin: 4px 0; }
+.id-errors .btn { padding: 2px 8px; font-size: 12px; }
