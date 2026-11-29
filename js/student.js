@@ -161,6 +161,13 @@
                 showEnded();
                 return;
             }
+            if (r.blocked) {
+                clearTimeout(waitTimer);
+                show('login');
+                msg.innerHTML = '<b>' + (r.blocked === 'moved' ? '전출' : '정원외') + ' 처리된 학생입니다.</b><br>이 시험에는 응시할 수 없습니다. 잘못되었다면 선생님께 알려 주세요.';
+                $('btn-start').disabled = false;
+                return;
+            }
             if (r.absent) {
                 clearTimeout(waitTimer);
                 show('login');

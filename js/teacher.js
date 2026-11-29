@@ -206,6 +206,10 @@
         });
         render();
     }
+    /* 정원외·전출: 회색, 선택·응시 불가 */
+    function isOff(x) {
+        return !!(x.pseudo && (x.astate === 'extra' || x.astate === 'moved'));
+    }
     function realRows(list) {
         return list.filter(function (x) { return !x.pseudo; });
     }
@@ -256,6 +260,8 @@
     function status(x) {
         if (x.pseudo) {
             if (x.astate === 'absent') return { t: '결석', c: 'b-absent' };
+            if (x.astate === 'extra') return { t: '정원외', c: 'b-off' };
+            if (x.astate === 'moved') return { t: '전출', c: 'b-off' };
             if (x.astate === 'go') return { t: '시작됨(접속 중)', c: 'b-ing' };
             if (x.astate === 'none') return { t: '미접속', c: 'b-none' };
             return { t: '시험 대기', c: 'b-wait' };
@@ -307,7 +313,7 @@
         renderExam();
         renderIdErrors();
         const list = filtered();
-        const cnt = { all: list.length, done: 0, cheat: 0, ing: 0, wait: 0, absent: 0 };
+        const cnt = { all: list.length, done: 0, cheat: 0, ing: 0, wait: 0, absent: 0, off: 0 };
         $('tbody').innerHTML = list
             .map(function (x) {
                 const s = status(x);
@@ -316,22 +322,26 @@
                 if (s.c === 'b-ing' || s.c === 'b-p1') cnt.ing++;
                 if (s.c === 'b-wait') cnt.wait++;
                 if (s.c === 'b-absent') cnt.absent++;
+                if (s.c === 'b-off') cnt.off++;
                 const sc = scoresOf(x);
                 const lvl = function (n) {
                     const l = sc['l' + n];
                     return l ? '<div class="detail">' + EE.esc(l) + '</div>' : '';
                 };
                 return (
-                    '<tr' + (isPicked(x) ? ' class="picked"' : '') + '>' +
-                    '<td class="pick" data-pick="' + x.id + '"><span class="vbox">' + (isPicked(x) ? '✔' : '') + '</span></td>' +
+                    '<tr class="' + (isOff(x) ? 'row-off' : x.astate === 'absent' ? 'row-absent' : '') + (isPicked(x) ? ' picked' : '') + '">' +
+                    (isOff(x) ? '<td class="pick"></td>' : '<td class="pick" data-pick="' + x.id + '"><span class="vbox">' + (isPicked(x) ? '✔' : '') + '</span></td>') +
                     '<td>' + x.grade + '</td><td>' + x.class + '</td><td>' + x.num + '</td><td>' + EE.esc(x.name) + '</td>' +
                     '<td>' + (x.pseudo && !x.set_code ? '-' : x.set_code === 'practice' ? '<span class="badge b-none">연습문제</span>' : EE.esc(EE.setName(x.set_code))) + '</td>' +
                     '<td><span class="badge ' + s.c + '">' + s.t + '</span>' + (x.locked && x.lock_reason ? '<div class="detail">' + EE.esc(x.lock_reason) + '<br>' + EE.fmtTime(x.locked_at) + '</div>' : '') + '</td>' +
                     (x.pseudo
-                        ? '<td colspan="7" class="detail">' + (x.astate === 'none' ? '명렬에 등록됨 (아직 평가 시작을 누르지 않음)' : (x.astate === 'absent' ? '결석 처리 ' : x.astate === 'go' ? '시험 시작 ' : '평가 시작 누름 ') + EE.fmtTime(x.at)) + '</td>' +
+                        ? '<td colspan="7" class="detail">' + (x.astate === 'none' ? '명렬에 등록됨 (아직 평가 시작을 누르지 않음)' : (x.astate === 'absent' ? '결석 처리 ' : x.astate === 'extra' ? '정원외 처리 (응시 불가) ' : x.astate === 'moved' ? '전출 처리 (응시 불가) ' : x.astate === 'go' ? '시험 시작 ' : '평가 시작 누름 ') + EE.fmtTime(x.at)) + '</td>' +
                           '<td>' + (x.astate === 'absent' ? '<button class="btn" data-reallow="' + x.aid + '">다시 응시 허용</button> '
-                              : x.astate === 'waiting' || x.astate === 'none' ? '<button class="btn" data-absent="' + x.id + '">결석</button> ' : '') +
-                          (x.aid ? '<button class="btn danger" data-adel="' + x.aid + '">명단에서 삭제</button>' : '') + '</td></tr>'
+                              : isOff(x) ? '<button class="btn small" data-adel="' + x.aid + '" data-undo="1">해제</button>'
+                              : x.astate === 'waiting' || x.astate === 'none'
+                                  ? '<button class="btn" data-mark="absent" data-who="' + x.id + '">결석</button> <button class="btn" data-mark="extra" data-who="' + x.id + '">정원외</button> <button class="btn" data-mark="moved" data-who="' + x.id + '">전출</button> '
+                                  : '') +
+                          (x.aid && !isOff(x) ? '<button class="btn danger" data-adel="' + x.aid + '">명단에서 삭제</button>' : '') + '</td></tr>'
                         : '') +
                     (x.pseudo ? '' :
                     '<td>' + EE.fmtTime(x.p1_submitted_at) + '</td><td>' + EE.fmtTime(x.p2_submitted_at) + '</td>' +
@@ -349,13 +359,13 @@
         $('pick-all').classList.toggle('on', allPicked());
         if (!list.length) $('tbody').innerHTML = '<tr><td colspan="15" style="padding:30px;color:#888">아직 응시한 학생이 없습니다.</td></tr>';
         $('summary').textContent =
-            '표시된 학생 ' + cnt.all + '명 · 시험 대기 ' + cnt.wait + '명 · 결석 ' + cnt.absent + '명 · 제출 완료 ' + cnt.done + '명 · 응시 중/일부 제출 ' + cnt.ing + '명 · 부정행위 ' + cnt.cheat + '명 · 마지막 새로고침 ' + EE.fmtTime(new Date());
+            '표시된 학생 ' + cnt.all + '명 · 시험 대기 ' + cnt.wait + '명 · 결석 ' + cnt.absent + '명 · 정원외/전출 ' + cnt.off + '명 · 제출 완료 ' + cnt.done + '명 · 응시 중/일부 제출 ' + cnt.ing + '명 · 부정행위 ' + cnt.cheat + '명 · 마지막 새로고침 ' + EE.fmtTime(new Date());
     }
 
     $('pick-all').addEventListener('click', function () {
         const all = allPicked();
         picked.clear();
-        if (!all) filtered().forEach(function (x) { picked.add(x.id); });
+        if (!all) filtered().forEach(function (x) { if (!isOff(x)) picked.add(x.id); });
         render();
     });
     $('tbody').addEventListener('click', function (e) {
@@ -374,14 +384,22 @@
             if (!a) return;
             const who = a.class + '반 ' + a.num + '번 ' + a.name;
             if (b.dataset.reallow && !confirm(who + ' 학생의 결석을 풀고 다시 응시할 수 있게 할까요?\n학생이 로그인하면 시험 대기 명단에 오르고, 선생님이 시험 시작을 누르면 시험을 봅니다.')) return;
-            if (b.dataset.adel && !confirm(who + ' 학생을 대기·결석 명단에서 지울까요?')) return;
+            if (b.dataset.undo && !confirm(who + ' 학생의 ' + status(a).t + ' 처리를 해제할까요?\n해제하면 다시 응시할 수 있는 상태가 됩니다.')) return;
+            if (b.dataset.adel && !b.dataset.undo && !confirm(who + ' 학생을 대기·결석 명단에서 지울까요?')) return;
             await EE.rpc('ee_teacher_assign', { pw: pw, p_id: a.aid, p_action: b.dataset.reallow ? 'reallow' : 'delete' });
             return refreshQuiet();
         }
-        if (b.dataset.absent) {
-            const a = rows.find(function (r) { return r.id === b.dataset.absent; });
-            if (!a || !confirm(a.class + '반 ' + a.num + '번 ' + a.name + ' 학생을 결석으로 처리할까요?')) return;
-            await EE.rpc('ee_teacher_absent', { pw: pw, p_grade: a.grade, p_class: a.class, p_num: a.num, p_name: a.name });
+        if (b.dataset.mark) {
+            const a = rows.find(function (r) { return r.id === b.dataset.who; });
+            const label = { absent: '결석', extra: '정원외', moved: '전출' }[b.dataset.mark];
+            if (!a || !confirm(a.class + '반 ' + a.num + '번 ' + a.name + ' 학생을 ' + label + '(으)로 처리할까요?\n' + label + ' 처리된 학생은 시험에 응시할 수 없습니다.')) return;
+            try {
+                const r = await EE.rpc('ee_teacher_mark', { pw: pw, p_grade: a.grade, p_class: a.class, p_num: a.num, p_name: a.name, p_state: b.dataset.mark });
+                if (!r.ok) throw new Error('실패');
+            } catch (err) {
+                alert('처리하지 못했습니다: ' + err.message + '\n(update_mark.sql을 실행했는지 확인해 주세요)');
+            }
+            picked.delete(a.id);
             return refreshQuiet();
         }
         const id = Number(b.dataset.view || b.dataset.unlock || b.dataset.del);
@@ -580,7 +598,7 @@
             const k = x.class + '-' + x.num;
             if (seen[k]) return false;
             seen[k] = 1;
-            return !(x.pseudo && x.astate === 'absent');
+            return !(x.pseudo && (x.astate === 'absent' || isOff(x)));
         });
         if (!list.length) {
             alert('결석한 학생을 표 맨 왼쪽 "선택" 칸에서 체크하세요.');
