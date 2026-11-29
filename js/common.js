@@ -188,7 +188,7 @@ EE.makeProject = function () {
         return B('get_variable', [v, null]);
     };
     const T = function () {
-        return B('True', []);
+        return B('True', [null]);
     };
 
     // ---- 1번: 흩어진 블록 ----
@@ -276,7 +276,7 @@ EE.makeProject = function () {
             selectedPictureId: s.pictures[0].id,
             lock: false,
             entity: {
-                x: -120,
+                x: oid === EE.IDS.obj1 ? 60 : -40,
                 y: -40,
                 regX: 72,
                 regY: 123,
