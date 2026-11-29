@@ -22,7 +22,9 @@
             sessionStorage.setItem('ee_pw', pw);
             $('pw').classList.add('hidden');
             $('main').classList.remove('hidden');
-            setRows(r.rows);
+            exams = r.exams || [];
+            exams = r.exams || [];
+        setRows(r.rows);
             startAuto();
         } catch (e) {
             $('pw-msg').textContent = '서버에 연결할 수 없습니다. (' + e.message + ')';
@@ -65,6 +67,45 @@
     });
 
     const GRADE = 2;
+    let exams = [];
+    const EXAM_TEXT = { waiting: '시험 대기 중', running: '시험 중', ended: '시험 종료' };
+    function examState(c) {
+        const e = exams.find(function (x) { return x.grade === GRADE && x.class === Number(c); });
+        return e ? e.state : 'waiting';
+    }
+    function renderExam() {
+        const el = $('exam-state');
+        if (!appliedClass) {
+            el.textContent = '반을 고르고 조회하면 시험을 시작/종료할 수 있습니다';
+            el.className = 'exam-state';
+        } else {
+            const st = examState(appliedClass);
+            el.textContent = appliedClass + '반: ' + EXAM_TEXT[st];
+            el.className = 'exam-state ' + st;
+        }
+        $('btn-exam-start').disabled = !appliedClass;
+        $('btn-exam-end').disabled = !appliedClass;
+    }
+    async function examAction(action) {
+        if (!appliedClass) {
+            alert('먼저 반을 고르고 조회를 누르세요.');
+            return;
+        }
+        const c = Number(appliedClass);
+        const q = action === 'start'
+            ? GRADE + '학년 ' + c + '반 시험을 시작할까요?\n대기 중인 학생들의 화면에 문제가 열립니다.'
+            : GRADE + '학년 ' + c + '반 시험을 종료할까요?\n제출 여부와 관계없이 모든 학생의 화면이 잠기고, 마지막으로 제출한 답안만 남습니다.';
+        if (!confirm(q)) return;
+        try {
+            const r = await EE.rpc('ee_teacher_exam', { pw: pw, p_grade: GRADE, p_class: c, p_action: action });
+            if (!r.ok) throw new Error(r.error || '실패');
+            await refresh();
+        } catch (e) {
+            alert('처리하지 못했습니다: ' + e.message + '\n(update_exam.sql을 실행했는지 확인해 주세요)');
+        }
+    }
+    $('btn-exam-start').addEventListener('click', function () { examAction('start'); });
+    $('btn-exam-end').addEventListener('click', function () { examAction('end'); });
     let appliedClass = ''; // '조회'를 눌렀을 때 정한 반
     function setRows(r) {
         rows = (r || []).filter(function (x) { return x.grade === GRADE; });
@@ -104,7 +145,13 @@
 
     function status(x) {
         if (x.locked) return { t: '부정행위', c: 'b-cheat' };
-        if (x.finished_at) return { t: '최종 제출', c: 'b-done' };
+        if (x.retake_at) {
+            const last = [x.finished_at, x.p1_submitted_at, x.p2_submitted_at].filter(Boolean).sort().pop();
+            if (!last || last < x.retake_at) return { t: '다시 응시 중', c: 'b-ing' };
+            if (x.finished_at || (x.p1_submitted_at > x.retake_at && x.p2_submitted_at > x.retake_at)) return { t: '제출 완료', c: 'b-done' };
+            return { t: '다시 응시 중', c: 'b-ing' };
+        }
+        if (x.finished_at) return { t: '제출 완료', c: 'b-done' };
         if (x.p1_submitted_at && x.p2_submitted_at) return { t: '제출 완료', c: 'b-done' };
         if (x.p1_submitted_at) return { t: '1번만 제출', c: 'b-p1' };
         if (x.p2_submitted_at) return { t: '2번만 제출', c: 'b-p1' };
@@ -113,6 +160,7 @@
     }
 
     function render() {
+        renderExam();
         const list = filtered();
         const cnt = { all: list.length, done: 0, cheat: 0, ing: 0 };
         $('tbody').innerHTML = list

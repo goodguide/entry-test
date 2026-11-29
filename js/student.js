@@ -3,7 +3,7 @@
         return document.getElementById(id);
     };
     const show = function (id) {
-        ['login', 'loading', 'exam', 'cheat', 'done'].forEach(function (s) {
+        ['login', 'wait', 'loading', 'exam', 'cheat', 'done'].forEach(function (s) {
             $(s).classList.toggle('hidden', s !== id);
         });
     };
@@ -17,7 +17,7 @@
         return !!(state.submitted[1] || state.submitted[2]);
     }
     function cheat(reason, kind) {
-        if (!state.armed || state.cheated || state.finished) return;
+        if (!state.armed || state.cheated || state.finished || state.ended) return;
         state.armed = false;
         // 답안을 이미 제출한 학생이 창을 닫는 것은 부정행위가 아님 (서버에서도 같은 규칙)
         EE.cheatBeacon(state.token, reason, kind);
@@ -126,16 +126,37 @@
         }
         if (!confirm(g + '학년 ' + c + '반 ' + n + '번 ' + name + '\n\n맞으면 확인을 누르세요. 평가가 시작되면 이 창을 벗어날 수 없습니다.')) return;
         this.disabled = true;
+        state.who = { g: g, c: c, n: n, name: name };
+        await tryStart();
+    });
+
+    /* 서버에 응시 시작 요청: 시험 대기 중이면 기다렸다가 다시 시도 */
+    let waitTimer = null;
+    async function tryStart() {
+        const w = state.who;
+        const msg = $('login-msg');
         msg.textContent = '확인 중...';
         let r;
         try {
-            r = await EE.rpc('ee_start', { p_grade: g, p_class: c, p_num: n, p_name: name });
+            r = await EE.rpc('ee_start', { p_grade: w.g, p_class: w.c, p_num: w.n, p_name: w.name });
         } catch (e) {
             msg.textContent = '서버에 연결할 수 없습니다. 선생님께 알려 주세요. (' + e.message + ')';
-            this.disabled = false;
+            $('btn-start').disabled = false;
             return;
         }
         if (!r.ok) {
+            if (r.waiting) {
+                $('wait-who').textContent = w.g + '학년 ' + w.c + '반 ' + w.n + '번 ' + w.name;
+                show('wait');
+                EE.loadEntryLibs().catch(function () {}); // 기다리는 동안 엔트리를 미리 불러옴
+                clearTimeout(waitTimer);
+                waitTimer = setTimeout(pollWait, 3000);
+                return;
+            }
+            if (r.ended) {
+                showEnded();
+                return;
+            }
             if (r.finished) {
                 showDone('이미 답안 제출이 완료되었습니다.' + (r.finished_at ? '<br>마지막 제출 시각: ' + EE.fmtTime(r.finished_at) : ''));
                 return;
@@ -146,16 +167,60 @@
                 return;
             }
             msg.textContent = r.error || '오류가 발생했습니다.';
-            this.disabled = false;
+            $('btn-start').disabled = false;
             return;
         }
         state.token = r.token;
         state.submitted[1] = r.p1_submitted_at;
         state.submitted[2] = r.p2_submitted_at;
         state.armed = true;
-        $('who').textContent = g + '학년 ' + c + '반 ' + n + '번 ' + name;
+        $('who').textContent = w.g + '학년 ' + w.c + '반 ' + w.n + '번 ' + w.name;
         startExam(r.project);
-    });
+        startExamPolling();
+    }
+
+    async function pollWait() {
+        try {
+            const st = await EE.rpc('ee_exam_status', { p_grade: state.who.g, p_class: state.who.c });
+            if (st.state === 'running') return tryStart();
+            if (st.state === 'ended') return showEnded();
+        } catch (e) {}
+        waitTimer = setTimeout(pollWait, 3000);
+    }
+
+    /* 시험 중: 선생님이 '시험 종료'를 누르면 화면을 잠금 */
+    let examTimer = null;
+    function startExamPolling() {
+        clearInterval(examTimer);
+        examTimer = setInterval(async function () {
+            if (state.finished || state.cheated || state.ended) return clearInterval(examTimer);
+            try {
+                const st = await EE.rpc('ee_exam_status', { p_grade: state.who.g, p_class: state.who.c });
+                if (st.state === 'ended') endExam();
+            } catch (e) {}
+        }, 5000);
+    }
+    function endExam() {
+        if (state.ended) return;
+        state.ended = true;
+        state.armed = false;
+        clearTimeout(blurTimer);
+        clearInterval(examTimer);
+        ['btn-final', 'btn-submit', 'btn-prev', 'btn-next'].forEach(function (id) { $(id).disabled = true; });
+        try {
+            if (Entry.engine && Entry.engine.state !== 'stop') Entry.engine.toggleStop();
+        } catch (e) {}
+        $('entryContainer').classList.add('locked');
+        $('ask').classList.add('hidden');
+        $('done-modal').classList.add('hidden');
+        $('ended-modal').classList.remove('hidden');
+    }
+    function showEnded() {
+        state.armed = false;
+        $('done-text').innerHTML = '시험이 종료되었습니다.';
+        $('done').querySelector('h1').textContent = '시험 종료';
+        show('done');
+    }
 
     /* ---------- 엔트리 ---------- */
     async function startExam(savedProject) {
@@ -253,6 +318,10 @@
                     finishExam();
                     return false;
                 }
+                if (r.ended) {
+                    endExam();
+                    return false;
+                }
                 if (!r.ok) throw new Error(r.error || '제출 실패');
                 state.submitted[list[i]] = r.at;
             }
@@ -294,6 +363,7 @@
                 cheat('잠긴 상태에서 제출 시도');
                 return;
             }
+            if (r.ended) return endExam();
             if (!r.ok) throw new Error(r.error || '제출 실패');
             state.submitted[1] = state.submitted[2] = r.at;
             finishExam();

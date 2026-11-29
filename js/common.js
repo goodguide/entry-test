@@ -85,7 +85,13 @@ EE.ENTRY_JS = [
     EE.ENTRY_LIB + '/entry-js/dist/entry.min.js',
 ];
 
-EE.loadEntryLibs = async function (onProgress) {
+EE._libsPromise = null;
+EE.loadEntryLibs = function (onProgress) {
+    if (!EE._libsPromise) EE._libsPromise = EE._loadEntryLibs(onProgress);
+    else if (onProgress) onProgress(1, 1);
+    return EE._libsPromise;
+};
+EE._loadEntryLibs = async function (onProgress) {
     EE.ENTRY_CSS.forEach(function (href) {
         const l = document.createElement('link');
         l.rel = 'stylesheet';

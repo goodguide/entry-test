@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>엔트리 실습 평가</title>
-<link rel="stylesheet" href="css/app.css?v=10" />
+<link rel="stylesheet" href="css/app.css?v=11" />
 </head>
 <body class="student">
 <!-- 1. 로그인 -->
@@ -27,6 +27,16 @@
     </div>
     <button id="btn-start" class="btn primary big">평가 시작</button>
     <p id="login-msg" class="msg"></p>
+  </div>
+</section>
+
+<!-- 시험 대기 -->
+<section id="wait" class="screen hidden">
+  <div class="card" style="text-align:center;max-width:560px">
+    <div style="font-size:60px">⏳</div>
+    <h1 style="color:#1f5fbf;margin:6px 0">시험 대기 중</h1>
+    <p id="wait-who" style="font-weight:bold"></p>
+    <p class="muted">선생님이 시험을 시작하면 자동으로 문제가 열립니다.<br>이 화면을 그대로 두고 기다려 주세요.</p>
   </div>
 </section>
 
@@ -71,6 +81,14 @@
   </div>
 </div>
 
+<!-- 시험 종료 메시지 -->
+<div id="ended-modal" class="modal-bg hidden" style="z-index:100001">
+  <div class="modal" style="width:min(460px,92vw);text-align:center">
+    <div style="padding:36px 26px;font-size:26px;font-weight:bold;color:#c62828">시험이 종료되었습니다.</div>
+    <div style="padding:0 26px 26px;color:#555">마지막으로 제출한 답안이 채점됩니다.</div>
+  </div>
+</div>
+
 <!-- 5. 제출 완료 화면 -->
 <section id="done" class="screen hidden">
   <div class="cheat-box" style="color:#2e7d32">
@@ -89,7 +107,7 @@
   </div>
 </section>
 
-<script src="js/common.js?v=10"></script>
-<script src="js/student.js?v=10"></script>
+<script src="js/common.js?v=11"></script>
+<script src="js/student.js?v=11"></script>
 </body>
 </html>
