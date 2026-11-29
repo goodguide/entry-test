@@ -6,6 +6,7 @@
     let rows = [];
     let grader = null;
     let timer = null;
+    let pickedId = null; // 답안확인할 학생 (한 명만)
 
     async function login() {
         pw = $('in-pw').value || pw;
@@ -36,17 +37,31 @@
     }
 
     async function refresh() {
-        try {
-            const r = await EE.rpc('ee_teacher_list', { pw: pw });
-            if (r.ok) setRows(r.rows);
-        } catch (e) {}
+        const r = await EE.rpc('ee_teacher_list', { pw: pw });
+        if (!r.ok) throw new Error(r.error || '목록을 불러오지 못했습니다.');
+        setRows(r.rows);
+    }
+    async function autoRefresh() {
+        try { await refresh(); } catch (e) {}
     }
     function startAuto() {
         clearInterval(timer);
-        if ($('auto').checked) timer = setInterval(refresh, 15000);
+        if ($('auto').checked) timer = setInterval(autoRefresh, 15000);
     }
     $('auto').addEventListener('change', startAuto);
-    $('btn-refresh').addEventListener('click', refresh);
+    $('btn-refresh').addEventListener('click', async function () {
+        const btn = this;
+        btn.disabled = true;
+        btn.textContent = '불러오는 중...';
+        try {
+            await refresh();
+            btn.textContent = '✔ 새로고침 완료';
+        } catch (e) {
+            btn.textContent = '새로고침';
+            alert('새로고침 실패: ' + e.message);
+        }
+        setTimeout(function () { btn.textContent = '새로고침'; btn.disabled = false; }, 1200);
+    });
 
     function setRows(r) {
         rows = r || [];
@@ -95,7 +110,8 @@
                     return d ? '<div class="detail">' + EE.esc(d.level) + '</div>' : '';
                 };
                 return (
-                    '<tr>' +
+                    '<tr' + (x.id === pickedId ? ' class="picked"' : '') + '>' +
+                    '<td class="pick"><input type="checkbox" data-pick="' + x.id + '"' + (x.id === pickedId ? ' checked' : '') + ' /></td>' +
                     '<td>' + x.grade + '</td><td>' + x.class + '</td><td>' + x.num + '</td><td>' + EE.esc(x.name) + '</td>' +
                     '<td><span class="badge ' + s.c + '">' + s.t + '</span>' + (x.locked && x.lock_reason ? '<div class="detail">' + EE.esc(x.lock_reason) + '<br>' + EE.fmtTime(x.locked_at) + '</div>' : '') + '</td>' +
                     '<td>' + EE.fmtTime(x.p1_submitted_at) + '</td><td>' + EE.fmtTime(x.p2_submitted_at) + '</td>' +
@@ -109,11 +125,17 @@
                 );
             })
             .join('');
-        if (!list.length) $('tbody').innerHTML = '<tr><td colspan="13" style="padding:30px;color:#888">아직 응시한 학생이 없습니다.</td></tr>';
+        if (!list.length) $('tbody').innerHTML = '<tr><td colspan="14" style="padding:30px;color:#888">아직 응시한 학생이 없습니다.</td></tr>';
         $('summary').textContent =
             '표시된 학생 ' + cnt.all + '명 · 제출 완료 ' + cnt.done + '명 · 응시 중/일부 제출 ' + cnt.ing + '명 · 부정행위 ' + cnt.cheat + '명 · 마지막 새로고침 ' + EE.fmtTime(new Date());
     }
 
+    $('tbody').addEventListener('change', function (e) {
+        const cb = e.target.closest('input[data-pick]');
+        if (!cb) return;
+        pickedId = cb.checked ? Number(cb.dataset.pick) : null;
+        render();
+    });
     $('tbody').addEventListener('click', async function (e) {
         const b = e.target.closest('button');
         if (!b) return;
@@ -158,6 +180,7 @@
     });
 
     let entryLoaded = false;
+    let entryHost = null;
     $('m-entry').addEventListener('click', async function () {
         if (!current || !current.project) return;
         $('modal').classList.add('hidden');
@@ -170,6 +193,12 @@
             Entry.creationChangedEvent = new Entry.Event(window);
             Entry.init($('v-entry'), EE.entryInitOptions());
             entryLoaded = true;
+            hiddenReady = true;
+            entryHost = 'viewer';
+        } else if (entryHost !== 'viewer') {
+            Entry.changeContainer($('v-entry'));
+            entryHost = 'viewer';
+            try { Entry.windowResized && Entry.windowResized.notify(); } catch (e) {}
         }
         Entry.clearProject && Entry.clearProject();
         Entry.loadProject(JSON.parse(JSON.stringify(current.project)));
@@ -199,50 +228,132 @@
         return grader;
     }
 
-    /* ---------- 정답보기 ---------- */
+    /* ---------- 답안확인 (블록 그림으로 학생 답안과 정답 비교) ---------- */
     function studentLabel(x) {
         return x.grade + '학년 ' + x.class + '반 ' + x.num + '번 ' + x.name;
     }
-    function renderAnswer() {
-        const id = Number($('a-student').value);
-        const x = rows.find(function (r) { return r.id === id; });
-        const A = (grader && grader.answers) || {};
-        let h = '';
-        [1, 2].forEach(function (n) {
-            if (n === 2) h += '<div class="ans-sep"></div>';
-            const d = x && x.grade_detail && x.grade_detail['p' + n];
-            let info = '';
-            if (x) {
-                info = '<div class="detail">제출 시각: ' + (EE.fmtTime(x['p' + n + '_submitted_at']) || '제출 안 함') +
-                    (x['score' + n] != null ? ' · 점수 ' + x['score' + n] + '점 (' + EE.esc(d ? d.level : '') + ')' : ' · 아직 채점 안 함') + '</div>';
-                if (d && d.run) info += '<div class="detail">실행 결과: 말한 값 <b>' + EE.esc(d.run.said == null ? '(없음)' : d.run.said) + '</b> (정답 ' + d.run.expected + ')' + (d.run.error ? ' · 오류: ' + EE.esc(d.run.error) : '') + '</div>';
-                if (d && d.checks && d.checks.length)
-                    info += '<ul class="detail">' + d.checks.map(function (c) { return '<li class="' + (c.ok ? 'ok' : 'no') + '">' + (c.ok ? '✔ ' : '✘ ') + EE.esc(c.name) + '</li>'; }).join('') + '</ul>';
-            }
-            const code = x ? (x.project ? EE.codeToText(x.project, n) : '(제출한 코드 없음)') : '(위에서 학생을 고르세요)';
-            h += '<div class="ans-col"><h4>' + n + '번 · 학생 코드' + (x ? ' (' + EE.esc(studentLabel(x)) + ')' : '') + '</h4><pre>' + EE.esc(code) + '</pre>' + info + '</div>';
-            h += '<div class="ans-col"><h4>' + n + '번 · 정답 코드</h4><pre class="answer">' + EE.esc(A[n] || '(정답을 불러오지 못함)') + '</pre></div>';
-        });
-        $('a-body').innerHTML = h;
+    let hiddenReady = false;
+    const iconCache = {};
+    async function ensureHiddenEntry() {
+        if (hiddenReady) return;
+        await EE.loadEntryLibs();
+        Entry.creationChangedEvent = Entry.creationChangedEvent || new Entry.Event(window);
+        Entry.init($('hidden-entry'), EE.entryInitOptions());
+        hiddenReady = true;
+        entryLoaded = true;
+        entryHost = 'hidden';
     }
+    function toDataUrl(url) {
+        if (iconCache[url]) return Promise.resolve(iconCache[url]);
+        return fetch(url)
+            .then(function (r) { return r.blob(); })
+            .then(function (b) {
+                return new Promise(function (res) {
+                    const fr = new FileReader();
+                    fr.onload = function () { iconCache[url] = fr.result; res(fr.result); };
+                    fr.readAsDataURL(b);
+                });
+            })
+            .catch(function () { return ''; });
+    }
+    /* 엔트리 블록 SVG 안의 아이콘 주소를 그림 데이터로 바꿔서 이미지로 만듦 */
+    async function svgToImg(svg) {
+        const hrefs = Array.from(new Set((svg.match(/href="[^"]+"/g) || []).map(function (h) { return h.slice(6, -1); })));
+        for (let i = 0; i < hrefs.length; i++) {
+            const h = hrefs[i];
+            if (h.indexOf('data:') === 0 || h.charAt(0) === '#') continue;
+            let fixed = h;
+            const k = h.indexOf('http', 1);
+            if (k > 0) fixed = h.slice(k);
+            const data = await toDataUrl(fixed);
+            svg = svg.split('href="' + h + '"').join('href="' + data + '"');
+        }
+        return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+    function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    async function renderBlocks(project, n) {
+        const sceneId = n === 1 ? EE.IDS.scene1 : EE.IDS.scene2;
+        const objId = n === 1 ? EE.IDS.obj1 : EE.IDS.obj2;
+        Entry.scene.selectScene(Entry.scene.getSceneById(sceneId));
+        Entry.container.selectObject(objId);
+        await wait(400);
+        const board = Entry.playground.board || Entry.getMainWS().board;
+        const threads = board.code.getThreads().filter(function (t) { return t.getFirstBlock(); });
+        const out = { main: [], loose: [] };
+        for (let i = 0; i < threads.length; i++) {
+            const first = threads[i].getFirstBlock();
+            try {
+                const d = await first.view.getDataUrl();
+                const img = { src: await svgToImg(d.data), w: d.width, h: d.height, count: threads[i].countBlock ? threads[i].countBlock() : 1 };
+                const isMain = first.type === 'when_run_button_click' || threads[i].getBlocks().length > 1 || img.h > 60;
+                (isMain ? out.main : out.loose).push(img);
+            } catch (e) {
+                console.warn(e);
+            }
+        }
+        out.main.sort(function (a, b) { return b.h - a.h; });
+        return out;
+    }
+    async function renderProject(project) {
+        Entry.clearProject && Entry.clearProject();
+        Entry.loadProject(JSON.parse(JSON.stringify(project)));
+        await wait(600);
+        const r = { 1: await renderBlocks(project, 1), 2: await renderBlocks(project, 2) };
+        return r;
+    }
+    function imgsHtml(r, emptyText) {
+        if (!r || (!r.main.length && !r.loose.length)) return '<p class="muted">' + emptyText + '</p>';
+        let h = r.main.map(function (m) { return '<img class="blk" src="' + m.src + '" style="width:' + Math.round(m.w * 1.15) + 'px" />'; }).join('');
+        if (!r.main.length) h += '<p class="muted">시작 블록에 조립한 코드가 없습니다.</p>';
+        if (r.loose.length)
+            h += '<div class="loose"><div class="detail">연결되지 않은 블록 ' + r.loose.length + '개</div>' +
+                r.loose.map(function (m) { return '<img src="' + m.src + '" style="width:' + Math.round(m.w * 0.9) + 'px" />'; }).join('') + '</div>';
+        return h;
+    }
+
     $('btn-answer').addEventListener('click', async function () {
-        try {
-            await loadGrader();
-        } catch (e) {
-            alert(e.message);
+        const x = rows.find(function (r) { return r.id === pickedId; });
+        if (!x) {
+            alert('표 맨 왼쪽 "선택" 칸에서 답안을 확인할 학생 한 명을 체크하세요.');
             return;
         }
-        const list = filtered();
-        const cur = $('a-student').value;
-        $('a-student').innerHTML = '<option value="">학생 선택</option>' + list.map(function (x) {
-            return '<option value="' + x.id + '">' + EE.esc(studentLabel(x)) + '</option>';
-        }).join('');
-        if (list.some(function (x) { return String(x.id) === cur; })) $('a-student').value = cur;
-        else if (list.length) $('a-student').value = String(list[0].id);
-        renderAnswer();
-        $('answer').classList.remove('hidden');
+        const btn = this;
+        btn.disabled = true;
+        btn.textContent = '불러오는 중...';
+        try {
+            const g = await loadGrader();
+            if (!g.answerProject) throw new Error('정답 블록을 불러오지 못했습니다.');
+            $('a-title').textContent = '답안확인 · ' + studentLabel(x);
+            $('a-body').innerHTML = '<p style="padding:20px;font-size:18px">블록 그림을 만드는 중입니다... (처음에는 10~20초 걸립니다)</p>';
+            $('answer').classList.remove('hidden');
+            await ensureHiddenEntry();
+            if (entryHost !== 'hidden') {
+                // 엔트리 화면 보기에서 쓰던 편집기를 숨은 자리로 옮김
+                Entry.changeContainer($('hidden-entry'));
+                entryHost = 'hidden';
+            }
+            const stu = x.project ? await renderProject(x.project) : null;
+            const ans = await renderProject(g.answerProject());
+            let h = '';
+            [1, 2].forEach(function (n) {
+                const d = x.grade_detail && x.grade_detail['p' + n];
+                const score = x['score' + n] != null ? x['score' + n] + '점' + (d ? ' (' + d.level + ')' : '') : '아직 채점 안 함';
+                let info = '<div class="detail">제출 시각: ' + (EE.fmtTime(x['p' + n + '_submitted_at']) || '제출 안 함') + '</div>';
+                if (d && d.run) info += '<div class="detail">실행 결과: 말한 값 <b>' + EE.esc(d.run.said == null ? '(없음)' : d.run.said) + '</b> / 정답 <b>' + d.run.expected + '</b>' + (d.run.error ? ' · 오류: ' + EE.esc(d.run.error) : '') + '</div>';
+                if (d && d.checks && d.checks.length)
+                    info += '<ul class="detail">' + d.checks.map(function (c) { return '<li class="' + (c.ok ? 'ok' : 'no') + '">' + (c.ok ? '✔ ' : '✘ ') + EE.esc(c.name) + '</li>'; }).join('') + '</ul>';
+                h += '<div class="ans-ptitle">' + n + '번 문제</div><div class="ans-grid">' +
+                    '<div class="ans-card"><h3>학생 답안 · <span class="ans-score">' + EE.esc(score) + '</span></h3>' + imgsHtml(stu && stu[n], '제출한 코드가 없습니다.') + info + '</div>' +
+                    '<div class="ans-card correct"><h3>정답</h3>' + imgsHtml(ans[n], '') + '<pre class="answer" style="white-space:pre-wrap;font-size:13px">' + EE.esc((g.answers && g.answers[n]) || '') + '</pre></div>' +
+                    '</div>';
+            });
+            $('a-body').innerHTML = h;
+        } catch (e) {
+            $('a-body').innerHTML = '<p style="padding:20px;color:#c62828">답안을 불러오지 못했습니다: ' + EE.esc(e.message) + '</p>';
+        }
+        btn.disabled = false;
+        btn.textContent = '답안확인';
     });
-    $('a-student').addEventListener('change', renderAnswer);
     $('a-close').addEventListener('click', function () {
         $('answer').classList.add('hidden');
     });

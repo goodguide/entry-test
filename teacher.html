@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>엔트리 실습 평가 - 교사용</title>
-<link rel="stylesheet" href="css/app.css?v=10" />
+<link rel="stylesheet" href="css/app.css?v=11" />
 </head>
 <body class="teacher">
 <section id="pw" class="screen">
@@ -27,7 +27,7 @@
     <label style="flex-direction:row;align-items:center;color:#fff;font-weight:normal"><input id="auto" type="checkbox" checked style="width:18px;height:18px" /> 15초마다 자동 새로고침</label>
     <span class="grow"></span>
     <a class="btn" href="index.html#preview" target="_blank">문제 미리보기</a>
-    <button id="btn-answer" class="btn">정답보기</button>
+    <button id="btn-answer" class="btn">답안확인</button>
     <button id="btn-grade" class="btn primary">채점</button>
     <button id="btn-excel" class="btn primary">엑셀로 저장</button>
     <button id="btn-copy" class="btn primary">구글 시트로 복사</button>
@@ -37,7 +37,7 @@
     <table class="t">
       <thead>
         <tr>
-          <th>학년</th><th>반</th><th>번호</th><th>이름</th><th>상태</th>
+          <th>선택</th><th>학년</th><th>반</th><th>번호</th><th>이름</th><th>상태</th>
           <th>1번 제출 시각</th><th>2번 제출 시각</th><th>제출 횟수<br />(1번/2번)</th>
           <th>1번 점수</th><th>2번 점수</th><th>합계</th><th>코드</th><th>관리</th>
         </tr>
@@ -58,16 +58,15 @@
   </div>
 </div>
 
-<div id="answer" class="modal-bg hidden">
-  <div class="modal" style="width:min(1300px,97vw)">
-    <div class="modal-head">
-      <h3>정답과 학생 코드 비교</h3>
-      <label style="flex-direction:row;align-items:center;gap:8px">학생 <select id="a-student" style="min-width:260px"></select></label>
-      <button id="a-close" class="btn">닫기</button>
-    </div>
-    <div class="modal-body" id="a-body" style="grid-template-columns:1fr 1fr"></div>
+<div id="answer" class="hidden" style="position:fixed;inset:0;background:#f4f6f9;z-index:1500;display:flex;flex-direction:column">
+  <div class="exam-head">
+    <div class="ptitle" id="a-title">답안확인</div>
+    <div class="actions"><button id="a-close" class="btn">닫기</button></div>
   </div>
+  <div id="a-body" class="ans-wrap"></div>
 </div>
+<!-- 블록 그림을 만들 때만 쓰는 숨은 엔트리 화면 -->
+<div id="hidden-entry" style="position:fixed;left:-6000px;top:0;width:1400px;height:900px;overflow:hidden"></div>
 
 <div id="viewer" class="hidden" style="position:fixed;inset:0;background:#fff;z-index:2000;display:flex;flex-direction:column">
   <div class="exam-head">
@@ -82,6 +81,6 @@
 </div>
 
 <script src="js/common.js?v=8"></script>
-<script src="js/teacher.js?v=10"></script>
+<script src="js/teacher.js?v=11"></script>
 </body>
 </html>

@@ -286,6 +286,14 @@
         });
     }
 
+    /* 미리보기: 주소 끝에 #preview 를 붙이면 서버 기록 없이 문제만 열어 봄 (교사 확인용) */
+    if (location.hash === '#preview') {
+        $('who').textContent = '미리보기 (제출되지 않음)';
+        state.token = null;
+        state.preview = true;
+        startExam(null);
+    }
+
     function flash(text) {
         const d = document.createElement('div');
         d.className = 'toast';
