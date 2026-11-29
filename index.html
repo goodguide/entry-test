@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>엔트리 실습 평가</title>
-<link rel="stylesheet" href="css/app.css?v=4" />
+<link rel="stylesheet" href="css/app.css?v=5" />
 </head>
 <body class="student">
 <!-- 1. 로그인 -->
@@ -42,14 +42,25 @@
     <div class="ptitle" id="ptitle"></div>
     <div class="actions">
       <span id="save-msg" class="save-msg"></span>
-      <button id="btn-prev" class="btn hidden">◀ 1번 문제</button>
-      <button id="btn-submit" class="btn primary">저장 및 제출</button>
-      <button id="btn-next" class="btn" disabled>다음문제 ▶</button>
+      <button id="btn-prev" class="btn hidden">◀ 이전 문제로</button>
+      <button id="btn-submit" class="btn submit">저장 및 제출</button>
+      <button id="btn-next" class="btn">다음 문제로 ▶</button>
     </div>
   </header>
   <div class="pdesc" id="pdesc"></div>
   <div id="entryContainer"></div>
 </section>
+
+<!-- 확인 창 (브라우저 기본 창은 창 이탈로 감지될 수 있어 화면 안에 띄움) -->
+<div id="ask" class="modal-bg hidden">
+  <div class="modal" style="width:min(480px,92vw)">
+    <div style="padding:26px 26px 10px;font-size:18px;line-height:1.6" id="ask-text"></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;padding:16px 26px 22px">
+      <button class="btn" id="ask-no">취소</button>
+      <button class="btn submit" id="ask-yes">제출하기</button>
+    </div>
+  </div>
+</div>
 
 <!-- 4. 부정행위 -->
 <section id="cheat" class="screen hidden">
@@ -60,7 +71,7 @@
   </div>
 </section>
 
-<script src="js/common.js?v=4"></script>
-<script src="js/student.js?v=4"></script>
+<script src="js/common.js?v=5"></script>
+<script src="js/student.js?v=5"></script>
 </body>
 </html>

@@ -131,7 +131,6 @@
         let project = savedProject;
         if (!project || !project.objects || !project.objects.length) project = EE.makeProject();
         Entry.loadProject(project);
-        if (state.submitted[1]) $('btn-next').disabled = false;
         goProblem(1);
         window.addEventListener('resize', function () {
             try {
@@ -178,10 +177,13 @@
         if (state.cheated) return;
         if (state.preview) {
             flash('미리보기에서는 제출되지 않습니다.');
-            $('btn-next').disabled = false;
             return;
         }
         const btn = this;
+        if (state.problem === 2) {
+            const unsolved = unsolvedProblems();
+            if (unsolved.length && !(await ask('아직 풀지 않은 문제가 있습니다. (' + unsolved.join(', ') + '번)<br><b>정말 제출하시겠습니까?</b>'))) return;
+        }
         btn.disabled = true;
         $('save-msg').textContent = '제출 중...';
         try {
@@ -206,7 +208,6 @@
             state.submitted[state.problem] = r.at;
             updateSaveMsg();
             flash(state.problem + '번 문제가 저장 및 제출되었습니다.');
-            if (state.problem === 1) $('btn-next').disabled = false;
         } catch (e) {
             $('save-msg').textContent = '제출 실패: ' + e.message + ' 다시 눌러 주세요.';
         }
@@ -220,6 +221,35 @@
         state.preview = true;
         startExam(null);
         $('btn-submit').addEventListener('click', function (e) {}, true);
+    }
+
+    /* 풀지 않은 문제: 처음 상태 그대로이거나, 1번을 한 번도 제출하지 않은 경우 */
+    function unsolvedProblems() {
+        const out = [];
+        let cur = null;
+        try {
+            cur = Entry.exportProject();
+        } catch (e) {}
+        const init = EE.makeProject();
+        [1, 2].forEach(function (n) {
+            const same = cur && EE.signature(EE.parseScript(EE.getProblemObject(cur, n))) === EE.signature(EE.parseScript(EE.getProblemObject(init, n)));
+            if (same || (n === 1 && !state.submitted[1])) out.push(n);
+        });
+        return out;
+    }
+
+    function ask(html) {
+        return new Promise(function (resolve) {
+            $('ask-text').innerHTML = html;
+            $('ask').classList.remove('hidden');
+            const done = function (v) {
+                $('ask').classList.add('hidden');
+                $('ask-yes').onclick = $('ask-no').onclick = null;
+                resolve(v);
+            };
+            $('ask-yes').onclick = function () { done(true); };
+            $('ask-no').onclick = function () { done(false); };
+        });
     }
 
     function flash(text) {

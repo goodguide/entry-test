@@ -72,3 +72,7 @@ table.t td.left { text-align: left; }
 .detail { font-size: 13px; color: #555; }
 .detail li.ok { color: #2e7d32; }
 .detail li.no { color: #c62828; }
+
+.btn.submit { background: #ffd400; color: #222; border: 2px solid #e0a800; font-size: 16px; padding: 9px 20px; box-shadow: 0 0 0 3px rgba(255,212,0,.35); }
+.btn.submit:hover:not(:disabled) { background: #ffe24d; }
+.pdesc .skip { color: #1565c0; font-weight: bold; }
