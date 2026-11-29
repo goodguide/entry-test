@@ -81,6 +81,18 @@
         });
     }
 
+    /* 부정행위 학생은 두 문제 모두 기본점수만 (총점 2점) */
+    function scoresOf(x) {
+        const d = x.grade_detail || {};
+        if (x.locked) return { s1: EE.POINTS.blank, s2: EE.POINTS.blank, total: EE.POINTS.blank * 2, l1: '부정행위', l2: '부정행위' };
+        const has = x.score1 != null && x.score2 != null;
+        return {
+            s1: x.score1 != null ? x.score1 : '', s2: x.score2 != null ? x.score2 : '',
+            total: has ? x.score1 + x.score2 : '',
+            l1: d.p1 ? d.p1.level : '', l2: d.p2 ? d.p2.level : '',
+        };
+    }
+
     function status(x) {
         if (x.locked) return { t: '부정행위', c: 'b-cheat' };
         if (x.p1_submitted_at && x.p2_submitted_at) return { t: '제출 완료', c: 'b-done' };
@@ -99,21 +111,21 @@
                 if (s.c === 'b-done') cnt.done++;
                 if (s.c === 'b-cheat') cnt.cheat++;
                 if (s.c === 'b-ing' || s.c === 'b-p1') cnt.ing++;
-                const total = x.score1 != null && x.score2 != null ? x.score1 + x.score2 : '';
+                const sc = scoresOf(x);
                 const lvl = function (n) {
-                    const d = x.grade_detail && x.grade_detail['p' + n];
-                    return d ? '<div class="detail">' + EE.esc(d.level) + '</div>' : '';
+                    const l = sc['l' + n];
+                    return l ? '<div class="detail">' + EE.esc(l) + '</div>' : '';
                 };
                 return (
                     '<tr' + (x.id === pickedId ? ' class="picked"' : '') + '>' +
-                    '<td class="pick"><input type="checkbox" data-pick="' + x.id + '"' + (x.id === pickedId ? ' checked' : '') + ' /></td>' +
+                    '<td class="pick" data-pick="' + x.id + '"><span class="vbox">' + (x.id === pickedId ? '✔' : '') + '</span></td>' +
                     '<td>' + x.grade + '</td><td>' + x.class + '</td><td>' + x.num + '</td><td>' + EE.esc(x.name) + '</td>' +
                     '<td><span class="badge ' + s.c + '">' + s.t + '</span>' + (x.locked && x.lock_reason ? '<div class="detail">' + EE.esc(x.lock_reason) + '<br>' + EE.fmtTime(x.locked_at) + '</div>' : '') + '</td>' +
                     '<td>' + EE.fmtTime(x.p1_submitted_at) + '</td><td>' + EE.fmtTime(x.p2_submitted_at) + '</td>' +
                     '<td>' + x.p1_count + ' / ' + x.p2_count + '</td>' +
-                    '<td class="score">' + (x.score1 != null ? x.score1 : '') + lvl(1) + '</td>' +
-                    '<td class="score">' + (x.score2 != null ? x.score2 : '') + lvl(2) + '</td>' +
-                    '<td class="score">' + total + '</td>' +
+                    '<td class="score">' + sc.s1 + lvl(1) + '</td>' +
+                    '<td class="score">' + sc.s2 + lvl(2) + '</td>' +
+                    '<td class="score">' + sc.total + '</td>' +
                     '<td><button class="btn" data-view="' + x.id + '">보기</button></td>' +
                     '<td>' + (x.locked ? '<button class="btn" data-unlock="' + x.id + '">잠금 해제</button> ' : '') + '<button class="btn danger" data-del="' + x.id + '">삭제</button></td>' +
                     '</tr>'
@@ -125,10 +137,11 @@
             '표시된 학생 ' + cnt.all + '명 · 제출 완료 ' + cnt.done + '명 · 응시 중/일부 제출 ' + cnt.ing + '명 · 부정행위 ' + cnt.cheat + '명 · 마지막 새로고침 ' + EE.fmtTime(new Date());
     }
 
-    $('tbody').addEventListener('change', function (e) {
-        const cb = e.target.closest('input[data-pick]');
-        if (!cb) return;
-        pickedId = cb.checked ? Number(cb.dataset.pick) : null;
+    $('tbody').addEventListener('click', function (e) {
+        const cell = e.target.closest('td[data-pick]');
+        if (!cell) return;
+        const id = Number(cell.dataset.pick);
+        pickedId = pickedId === id ? null : id;
         render();
     });
     $('tbody').addEventListener('click', async function (e) {
@@ -298,7 +311,8 @@
             let h = '';
             [1, 2].forEach(function (n) {
                 const d = x.grade_detail && x.grade_detail['p' + n];
-                const score = x['score' + n] != null ? x['score' + n] + '점' + (d ? ' (' + d.level + ')' : '') : '아직 채점 안 함';
+                const sc = scoresOf(x);
+                const score = sc['s' + n] !== '' ? sc['s' + n] + '점' + (sc['l' + n] ? ' (' + sc['l' + n] + ')' : '') : '아직 채점 안 함';
                 let info = '<div class="detail">제출 시각: ' + (EE.fmtTime(x['p' + n + '_submitted_at']) || '제출 안 함') + '</div>';
                 if (d && d.run) info += '<div class="detail">실행 결과: 말한 값 <b>' + EE.esc(d.run.said == null ? '(없음)' : d.run.said) + '</b> / 정답 <b>' + d.run.expected + '</b>' + (d.run.error ? ' · 오류: ' + EE.esc(d.run.error) : '') + '</div>';
                 if (d && d.checks && d.checks.length)
@@ -357,9 +371,9 @@
         return [
             x.grade, x.class, x.num, x.name, status(x).t,
             EE.fmtTime(x.p1_submitted_at), EE.fmtTime(x.p2_submitted_at), x.p1_count, x.p2_count,
-            x.score1 != null ? x.score1 : '', d.p1 ? d.p1.level : '',
-            x.score2 != null ? x.score2 : '', d.p2 ? d.p2.level : '',
-            x.score1 != null && x.score2 != null ? x.score1 + x.score2 : '',
+            scoresOf(x).s1, scoresOf(x).l1,
+            scoresOf(x).s2, scoresOf(x).l2,
+            scoresOf(x).total,
             x.locked ? (x.lock_reason || '') + ' ' + EE.fmtTime(x.locked_at) : '',
             c1, c2,
         ];
