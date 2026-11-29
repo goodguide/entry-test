@@ -241,6 +241,17 @@
         const p = function (v) { return String(v).padStart(2, '0'); };
         return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes());
     }
+    /* 파일 이름: 학년-반(오늘날짜), 예) 2-3(2026-11-29). 여러 반이면 2-전체(…) */
+    function exportName(list) {
+        const d = new Date();
+        const p = function (v) { return String(v).padStart(2, '0'); };
+        const date = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+        const grades = Array.from(new Set(list.map(function (x) { return x.grade; })));
+        const classes = Array.from(new Set(list.map(function (x) { return x.class; })));
+        const g = grades.length === 1 ? grades[0] : ($('f-grade').value || '전체');
+        const c = grades.length === 1 && classes.length === 1 ? classes[0] : '전체';
+        return g + '-' + c + '(' + date + ')';
+    }
     function download(blob, name) {
         if (window.navigator && window.navigator.msSaveOrOpenBlob) return window.navigator.msSaveOrOpenBlob(blob, name);
         const url = URL.createObjectURL(blob);
@@ -297,11 +308,11 @@
             Object.keys(groups).sort(function (a, b) { return a.localeCompare(b, 'ko', { numeric: true }); }).forEach(function (k) { addSheet(k, groups[k]); });
             if (Object.keys(groups).length !== 1) addSheet('전체', list);
             const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-            download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), '엔트리평가결과_' + fileStamp() + '.xlsx');
+            download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), exportName(list) + '.xlsx');
             note('엑셀 파일(반별 시트)을 내려받았습니다. 브라우저의 다운로드 목록을 확인하세요.');
         } catch (e) {
             // 엑셀 도구를 못 쓰면 CSV로 저장 (엑셀, 구글 시트 모두 한글 그대로 열림)
-            download(csvBlob(list), '엔트리평가결과_' + fileStamp() + '.csv');
+            download(csvBlob(list), exportName(list) + '.csv');
             note('CSV 파일로 내려받았습니다. 엑셀이나 구글 시트에서 열 수 있습니다. (' + e.message + ')');
         }
         btn.disabled = false;
