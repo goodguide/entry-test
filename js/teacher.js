@@ -608,7 +608,7 @@
             if (!m) return bad.push(t);
             const num = /^\d/.test(m[1]) ? Number(m[1]) : Number(m[2]);
             const name = /^\d/.test(m[1]) ? m[2] : m[1];
-            if (num < 1 || num > 40) return bad.push(t);
+            if (num < 1 || num > 30) return bad.push(t);
             items.push({ num: num, name: name });
         });
         return { items: items, bad: bad };
@@ -651,7 +651,7 @@
     });
 
     /* ---------- 학생 추가: 명렬에 한 명씩 추가 (빠진 학생) ---------- */
-    for (let i = 1; i <= 40; i++) $('as-num').insertAdjacentHTML('beforeend', '<option value="' + i + '">' + i + '번</option>');
+    for (let i = 1; i <= 30; i++) $('as-num').insertAdjacentHTML('beforeend', '<option value="' + i + '">' + i + '번</option>');
     function classRoster() {
         return roster.filter(function (r) { return r.grade === GRADE && String(r.class) === appliedClass; });
     }
@@ -662,7 +662,7 @@
         }
         const used = classRoster().map(function (r) { return r.num; });
         let n = 1;
-        while (used.indexOf(n) >= 0 && n < 40) n++;
+        while (used.indexOf(n) >= 0 && n < 30) n++;
         $('as-title').textContent = GRADE + '학년 ' + appliedClass + '반 학생 추가';
         $('as-num').value = String(n);
         $('as-name').value = '';

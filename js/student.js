@@ -84,10 +84,10 @@
         }
     } catch (e) {}
 
-    /* 학년 2 고정, 반 1~6, 번호 1~27 */
+    /* 학년 2 고정, 반 1~6, 번호 1~30 */
     const GRADE = 2;
     for (let i = 1; i <= 6; i++) $('in-class').insertAdjacentHTML('beforeend', '<option value="' + i + '">' + i + '반</option>');
-    for (let i = 1; i <= 27; i++) $('in-num').insertAdjacentHTML('beforeend', '<option value="' + i + '">' + i + '번</option>');
+    for (let i = 1; i <= 30; i++) $('in-num').insertAdjacentHTML('beforeend', '<option value="' + i + '">' + i + '번</option>');
 
     /* 이름은 한글만 (조합 중인 글자는 그대로 두고, 조합이 끝나면 한글 외 문자를 지움) */
     const nameEl = $('in-name');
@@ -116,8 +116,8 @@
             msg.textContent = '반, 번호를 고르고 이름을 입력하세요.';
             return;
         }
-        if (!(c >= 1 && c <= 6) || !(n >= 1 && n <= 27)) {
-            msg.textContent = '반은 1~6반, 번호는 1~27번 중에서 고르세요.';
+        if (!(c >= 1 && c <= 6) || !(n >= 1 && n <= 30)) {
+            msg.textContent = '반은 1~6반, 번호는 1~30번 중에서 고르세요.';
             return;
         }
         if (!/^[가-힣]{2,10}$/.test(name)) {
