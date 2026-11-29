@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>엔트리 실습 평가</title>
-<link rel="stylesheet" href="css/app.css?v=5" />
+<link rel="stylesheet" href="css/app.css?v=6" />
 </head>
 <body class="student">
 <!-- 1. 로그인 -->
@@ -13,10 +13,10 @@
     <h1>엔트리 블록코딩 실습 평가</h1>
     <p class="muted">학년, 반, 번호, 이름을 정확히 입력하세요.</p>
     <div class="row4">
-      <label>학년<input id="in-grade" type="number" min="1" max="3" inputmode="numeric" /></label>
-      <label>반<input id="in-class" type="number" min="1" max="20" inputmode="numeric" /></label>
-      <label>번호<input id="in-num" type="number" min="1" max="50" inputmode="numeric" /></label>
-      <label>이름<input id="in-name" type="text" maxlength="20" /></label>
+      <label>학년<input id="in-grade" type="text" value="2학년" readonly class="fixed" /></label>
+      <label>반<select id="in-class"><option value="">선택</option></select></label>
+      <label>번호<select id="in-num"><option value="">선택</option></select></label>
+      <label>이름 (한글만)<input id="in-name" type="text" maxlength="10" autocomplete="off" placeholder="예: 홍길동" /></label>
     </div>
     <div class="notice">
       <b>주의</b>
@@ -71,7 +71,7 @@
   </div>
 </section>
 
-<script src="js/common.js?v=5"></script>
-<script src="js/student.js?v=5"></script>
+<script src="js/common.js?v=6"></script>
+<script src="js/student.js?v=6"></script>
 </body>
 </html>

@@ -76,3 +76,6 @@ table.t td.left { text-align: left; }
 .btn.submit { background: #ffd400; color: #222; border: 2px solid #e0a800; font-size: 16px; padding: 9px 20px; box-shadow: 0 0 0 3px rgba(255,212,0,.35); }
 .btn.submit:hover:not(:disabled) { background: #ffe24d; }
 .pdesc .skip { color: #1565c0; font-weight: bold; }
+
+input.fixed { background: #eef2f6; color: #333; font-weight: bold; }
+select { background: #fff; }

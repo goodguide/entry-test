@@ -72,14 +72,44 @@
         }
     } catch (e) {}
 
+    /* 학년 2 고정, 반 1~6, 번호 1~27 */
+    const GRADE = 2;
+    for (let i = 1; i <= 6; i++) $('in-class').insertAdjacentHTML('beforeend', '<option value="' + i + '">' + i + '반</option>');
+    for (let i = 1; i <= 27; i++) $('in-num').insertAdjacentHTML('beforeend', '<option value="' + i + '">' + i + '번</option>');
+
+    /* 이름은 한글만 (조합 중인 글자는 그대로 두고, 조합이 끝나면 한글 외 문자를 지움) */
+    const nameEl = $('in-name');
+    let composing = false;
+    const onlyHangul = function () {
+        const v = nameEl.value;
+        const clean = v.replace(/[^ㄱ-ㅎㅏ-ㅣ가-힣]/g, '');
+        if (clean !== v) {
+            nameEl.value = clean;
+            $('login-msg').textContent = '이름은 한글로만 입력할 수 있습니다.';
+        }
+    };
+    nameEl.addEventListener('compositionstart', function () { composing = true; });
+    nameEl.addEventListener('compositionend', function () { composing = false; onlyHangul(); });
+    nameEl.addEventListener('input', function () { if (!composing) onlyHangul(); });
+    nameEl.addEventListener('blur', onlyHangul);
+
     $('btn-start').addEventListener('click', async function () {
-        const g = parseInt($('in-grade').value, 10);
+        onlyHangul();
+        const g = GRADE;
         const c = parseInt($('in-class').value, 10);
         const n = parseInt($('in-num').value, 10);
-        const name = $('in-name').value.trim();
+        const name = nameEl.value.trim();
         const msg = $('login-msg');
-        if (!g || !c || !n || !name) {
-            msg.textContent = '학년, 반, 번호, 이름을 모두 입력하세요.';
+        if (!c || !n || !name) {
+            msg.textContent = '반, 번호를 고르고 이름을 입력하세요.';
+            return;
+        }
+        if (!(c >= 1 && c <= 6) || !(n >= 1 && n <= 27)) {
+            msg.textContent = '반은 1~6반, 번호는 1~27번 중에서 고르세요.';
+            return;
+        }
+        if (!/^[가-힣]{2,10}$/.test(name)) {
+            msg.textContent = '이름을 한글로 바르게 입력하세요. (예: 홍길동)';
             return;
         }
         if (!confirm(g + '학년 ' + c + '반 ' + n + '번 ' + name + '\n\n맞으면 확인을 누르세요. 평가가 시작되면 이 창을 벗어날 수 없습니다.')) return;
