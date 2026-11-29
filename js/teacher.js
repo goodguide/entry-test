@@ -365,6 +365,10 @@
 
     /* ---------- 채점 ---------- */
     $('btn-grade').addEventListener('click', async function () {
+        if (!pickedRows().length) {
+            alert('채점할 학생을 선택하세요. 맨 위 "전체" 칸을 누르면 전체 학생, 학생 줄의 선택 칸을 누르면 그 학생만 채점합니다.');
+            return;
+        }
         const btn = this;
         btn.disabled = true;
         btn.textContent = '채점 중...';
