@@ -23,8 +23,7 @@
             $('pw').classList.add('hidden');
             $('main').classList.remove('hidden');
             exams = r.exams || [];
-            exams = r.exams || [];
-        setRows(r.rows);
+            setRows(r.rows);
             startAuto();
         } catch (e) {
             $('pw-msg').textContent = '서버에 연결할 수 없습니다. (' + e.message + ')';
@@ -42,6 +41,7 @@
     async function refresh() {
         const r = await EE.rpc('ee_teacher_list', { pw: pw });
         if (!r.ok) throw new Error(r.error || '목록을 불러오지 못했습니다.');
+        exams = r.exams || [];
         setRows(r.rows);
     }
     async function autoRefresh() {
