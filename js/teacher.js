@@ -137,7 +137,7 @@
                     '<td class="score">' + sc.s2 + lvl(2) + '</td>' +
                     '<td class="score">' + sc.total + '</td>' +
                     '<td><button class="btn" data-view="' + x.id + '">보기</button></td>' +
-                    '<td>' + (x.locked ? '<button class="btn" data-unlock="' + x.id + '">잠금 해제</button> ' : x.finished_at ? '<button class="btn" data-unlock="' + x.id + '">다시 응시 허용</button> ' : '') + '<button class="btn danger" data-del="' + x.id + '">삭제</button></td>' +
+                    '<td>' + (x.locked ? '<button class="btn" data-unlock="' + x.id + '">잠금 해제</button> ' : (x.finished_at || x.p1_submitted_at || x.p2_submitted_at) ? '<button class="btn" data-unlock="' + x.id + '">다시 응시 허용</button> ' : '') + '<button class="btn danger" data-del="' + x.id + '">삭제</button></td>' +
                     '</tr>'
                 );
             })
