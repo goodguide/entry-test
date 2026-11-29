@@ -63,26 +63,21 @@
         setTimeout(function () { btn.textContent = '새로고침'; btn.disabled = false; }, 1200);
     });
 
+    const GRADE = 2;
+    let appliedClass = ''; // '조회'를 눌렀을 때 정한 반
     function setRows(r) {
-        rows = r || [];
-        fillFilter('f-grade', rows.map(function (x) { return x.grade; }), '학년');
-        fillFilter('f-class', rows.filter(function (x) { return !$('f-grade').value || String(x.grade) === $('f-grade').value; }).map(function (x) { return x.class; }), '반');
+        rows = (r || []).filter(function (x) { return x.grade === GRADE; });
         render();
     }
-    function fillFilter(id, values, unit) {
-        const sel = $(id);
-        const cur = sel.value;
-        const uniq = Array.from(new Set(values)).sort(function (a, b) { return a - b; });
-        sel.innerHTML = '<option value="">전체</option>' + uniq.map(function (v) { return '<option value="' + v + '">' + v + unit + '</option>'; }).join('');
-        if (uniq.map(String).indexOf(cur) >= 0) sel.value = cur;
-    }
-    $('f-grade').addEventListener('change', function () { setRows(rows); });
-    $('f-class').addEventListener('change', render);
+    $('btn-search').addEventListener('click', function () {
+        appliedClass = $('f-class').value;
+        pickedId = null;
+        render();
+    });
 
     function filtered() {
-        const g = $('f-grade').value, c = $('f-class').value;
         return rows.filter(function (x) {
-            return (!g || String(x.grade) === g) && (!c || String(x.class) === c);
+            return !appliedClass || String(x.class) === appliedClass;
         });
     }
 
@@ -119,7 +114,7 @@
                     '<td class="score">' + (x.score1 != null ? x.score1 : '') + lvl(1) + '</td>' +
                     '<td class="score">' + (x.score2 != null ? x.score2 : '') + lvl(2) + '</td>' +
                     '<td class="score">' + total + '</td>' +
-                    '<td><button class="btn" data-view="' + x.id + '"' + (x.project ? '' : ' disabled') + '>보기</button></td>' +
+                    '<td><button class="btn" data-view="' + x.id + '">보기</button></td>' +
                     '<td>' + (x.locked ? '<button class="btn" data-unlock="' + x.id + '">잠금 해제</button> ' : '') + '<button class="btn danger" data-del="' + x.id + '">삭제</button></td>' +
                     '</tr>'
                 );
@@ -142,7 +137,11 @@
         const id = Number(b.dataset.view || b.dataset.unlock || b.dataset.del);
         const x = rows.find(function (r) { return r.id === id; });
         if (!x) return;
-        if (b.dataset.view) openModal(x);
+        if (b.dataset.view) {
+            pickedId = x.id;
+            render();
+            openAnswer(x);
+        }
         if (b.dataset.unlock) {
             if (!confirm(x.grade + '학년 ' + x.class + '반 ' + x.num + '번 ' + x.name + ' 학생의 잠금을 풀까요?\n지금까지 제출한 코드는 그대로 남고, 학생이 다시 들어와 이어서 풀 수 있습니다.')) return;
             await EE.rpc('ee_teacher_unlock', { pw: pw, p_id: id });
@@ -155,70 +154,8 @@
         }
     });
 
-    /* ---------- 코드 보기 ---------- */
-    let current = null;
-    function openModal(x) {
-        current = x;
-        $('m-title').textContent = x.grade + '학년 ' + x.class + '반 ' + x.num + '번 ' + x.name;
-        const part = function (n) {
-            const d = x.grade_detail && x.grade_detail['p' + n];
-            let h = '<div><h4>' + n + '번 문제' + (x['score' + n] != null ? ' · ' + x['score' + n] + '점 (' + EE.esc(d ? d.level : '') + ')' : '') + '</h4>';
-            h += '<div class="detail">제출 시각: ' + (EE.fmtTime(x['p' + n + '_submitted_at']) || '제출 안 함') + '</div>';
-            h += '<pre>' + EE.esc(EE.codeToText(x.project, n) || '(코드 없음)') + '</pre>';
-            if (d) {
-                if (d.run) h += '<div class="detail">실행 결과: 말한 값 <b>' + EE.esc(d.run.said == null ? '(없음)' : d.run.said) + '</b> (정답 ' + d.run.expected + ')' + (d.run.error ? ' · 오류: ' + EE.esc(d.run.error) : '') + '</div>';
-                if (d.checks && d.checks.length)
-                    h += '<ul class="detail">' + d.checks.map(function (c) { return '<li class="' + (c.ok ? 'ok' : 'no') + '">' + (c.ok ? '✔ ' : '✘ ') + EE.esc(c.name) + '</li>'; }).join('') + '</ul>';
-            }
-            return h + '</div>';
-        };
-        $('m-body').innerHTML = part(1) + part(2);
-        $('modal').classList.remove('hidden');
-    }
-    $('m-close').addEventListener('click', function () {
-        $('modal').classList.add('hidden');
-    });
-
     let entryLoaded = false;
     let entryHost = null;
-    $('m-entry').addEventListener('click', async function () {
-        if (!current || !current.project) return;
-        $('modal').classList.add('hidden');
-        $('viewer').classList.remove('hidden');
-        $('v-title').textContent = current.grade + '학년 ' + current.class + '반 ' + current.num + '번 ' + current.name + ' (보기 전용, 바꿔도 저장되지 않음)';
-        if (!entryLoaded) {
-            $('v-entry').innerHTML = '<p style="padding:20px">엔트리를 불러오는 중...</p>';
-            await EE.loadEntryLibs();
-            $('v-entry').innerHTML = '';
-            Entry.creationChangedEvent = new Entry.Event(window);
-            Entry.init($('v-entry'), EE.entryInitOptions());
-            entryLoaded = true;
-            hiddenReady = true;
-            entryHost = 'viewer';
-        } else if (entryHost !== 'viewer') {
-            Entry.changeContainer($('v-entry'));
-            entryHost = 'viewer';
-            try { Entry.windowResized && Entry.windowResized.notify(); } catch (e) {}
-        }
-        Entry.clearProject && Entry.clearProject();
-        Entry.loadProject(JSON.parse(JSON.stringify(current.project)));
-        viewScene(1);
-    });
-    function viewScene(n) {
-        try {
-            const sc = Entry.scene.getSceneById(n === 1 ? EE.IDS.scene1 : EE.IDS.scene2);
-            if (sc) Entry.scene.selectScene(sc);
-            const o = Entry.container.getObject(n === 1 ? EE.IDS.obj1 : EE.IDS.obj2);
-            if (o) Entry.container.selectObject(o.id);
-            EE.showVarsOf(n === 1 ? EE.IDS.obj1 : EE.IDS.obj2);
-        } catch (e) {}
-    }
-    $('v-s1').addEventListener('click', function () { viewScene(1); });
-    $('v-s2').addEventListener('click', function () { viewScene(2); });
-    $('v-close').addEventListener('click', function () {
-        try { if (Entry.engine && Entry.engine.state !== 'stop') Entry.engine.toggleStop(); } catch (e) {}
-        $('viewer').classList.add('hidden');
-    });
 
     async function loadGrader() {
         if (grader) return grader;
@@ -271,7 +208,7 @@
         return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     }
     function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-    async function renderBlocks(project, n) {
+    async function renderBlocks(project, n, badIds) {
         const sceneId = n === 1 ? EE.IDS.scene1 : EE.IDS.scene2;
         const objId = n === 1 ? EE.IDS.obj1 : EE.IDS.obj2;
         Entry.scene.selectScene(Entry.scene.getSceneById(sceneId));
@@ -279,7 +216,7 @@
         await wait(400);
         const board = Entry.playground.board || Entry.getMainWS().board;
         const threads = board.code.getThreads().filter(function (t) { return t.getFirstBlock(); });
-        const out = { main: [], loose: [] };
+        const out = { main: [], loose: [], bad: outlineBad(board, badIds) };
         for (let i = 0; i < threads.length; i++) {
             const first = threads[i].getFirstBlock();
             try {
@@ -294,30 +231,53 @@
         out.main.sort(function (a, b) { return b.h - a.h; });
         return out;
     }
-    async function renderProject(project) {
+    async function renderProject(project, bad) {
         Entry.clearProject && Entry.clearProject();
         Entry.loadProject(JSON.parse(JSON.stringify(project)));
         await wait(600);
-        const r = { 1: await renderBlocks(project, 1), 2: await renderBlocks(project, 2) };
+        const r = { 1: await renderBlocks(project, 1, bad && bad[1]), 2: await renderBlocks(project, 2, bad && bad[2]) };
         return r;
+    }
+    /* 오류가 있는 블록에 빨간 테두리 */
+    function outlineBad(board, ids) {
+        let count = 0;
+        (ids || []).forEach(function (id) {
+            try {
+                const blk = board.findById ? board.findById(id) : board.code.findById(id);
+                const path = blk && blk.view && blk.view._path;
+                if (!path) return;
+                path.setAttribute('stroke', '#ff1744');
+                path.setAttribute('stroke-width', '5');
+                path.setAttribute('stroke-linejoin', 'round');
+                count++;
+            } catch (e) {}
+        });
+        return count;
     }
     function imgsHtml(r, emptyText) {
         if (!r || (!r.main.length && !r.loose.length)) return '<p class="muted">' + emptyText + '</p>';
         let h = r.main.map(function (m) { return '<img class="blk" src="' + m.src + '" style="width:' + Math.round(m.w * 1.15) + 'px" />'; }).join('');
         if (!r.main.length) h += '<p class="muted">시작 블록에 조립한 코드가 없습니다.</p>';
+        if (r.bad) h = '<div class="bad-note">빨간 테두리: 오류가 있는 블록 ' + r.bad + '개</div>' + h;
         if (r.loose.length)
             h += '<div class="loose"><div class="detail">연결되지 않은 블록 ' + r.loose.length + '개</div>' +
                 r.loose.map(function (m) { return '<img src="' + m.src + '" style="width:' + Math.round(m.w * 0.9) + 'px" />'; }).join('') + '</div>';
         return h;
     }
 
-    $('btn-answer').addEventListener('click', async function () {
+    $('btn-answer').addEventListener('click', function () {
         const x = rows.find(function (r) { return r.id === pickedId; });
         if (!x) {
             alert('표 맨 왼쪽 "선택" 칸에서 답안을 확인할 학생 한 명을 체크하세요.');
             return;
         }
-        const btn = this;
+        openAnswer(x);
+    });
+    let answerBusy = false;
+    async function openAnswer(x) {
+        if (answerBusy) return;
+        answerBusy = true;
+        const btn = $('btn-answer');
         btn.disabled = true;
         btn.textContent = '불러오는 중...';
         try {
@@ -332,7 +292,8 @@
                 Entry.changeContainer($('hidden-entry'));
                 entryHost = 'hidden';
             }
-            const stu = x.project ? await renderProject(x.project) : null;
+            const bad = { 1: x.project ? g.badBlocks(x.project, 1) : [], 2: x.project ? g.badBlocks(x.project, 2) : [] };
+            const stu = x.project ? await renderProject(x.project, bad) : null;
             const ans = await renderProject(g.answerProject());
             let h = '';
             [1, 2].forEach(function (n) {
@@ -353,9 +314,13 @@
         }
         btn.disabled = false;
         btn.textContent = '답안확인';
-    });
-    $('a-close').addEventListener('click', function () {
+        answerBusy = false;
+    }
+    $('a-list').addEventListener('click', function () {
         $('answer').classList.add('hidden');
+        render();
+        const tr = document.querySelector('tr.picked');
+        if (tr) tr.scrollIntoView({ block: 'center' });
     });
 
     /* ---------- 채점 ---------- */
@@ -411,7 +376,7 @@
         const date = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
         const grades = Array.from(new Set(list.map(function (x) { return x.grade; })));
         const classes = Array.from(new Set(list.map(function (x) { return x.class; })));
-        const g = grades.length === 1 ? grades[0] : ($('f-grade').value || '전체');
+        const g = grades.length === 1 ? grades[0] : GRADE;
         const c = grades.length === 1 && classes.length === 1 ? classes[0] : '전체';
         return g + '-' + c + '(' + date + ')';
     }

@@ -97,3 +97,4 @@ select { background: #fff; }
 .ans-score { font-size: 16px; font-weight: bold; color: #c62828; }
 td.pick input { width: 20px; height: 20px; cursor: pointer; }
 tr.picked td { background: #fff8d6; }
+.bad-note { display: inline-block; background: #ffebee; color: #c62828; font-weight: bold; border: 2px solid #ff1744; border-radius: 6px; padding: 3px 10px; margin-bottom: 4px; }
