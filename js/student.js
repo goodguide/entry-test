@@ -155,6 +155,7 @@
             if (scene) Entry.scene.selectScene(scene);
             const obj = Entry.container.getObject(p === 1 ? EE.IDS.obj1 : EE.IDS.obj2);
             if (obj) Entry.container.selectObject(obj.id);
+            EE.showVarsOf(p === 1 ? EE.IDS.obj1 : EE.IDS.obj2);
         } catch (e) {
             console.warn(e);
         }

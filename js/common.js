@@ -38,6 +38,8 @@ EE.cheatBeacon = function (token, reason) {
 /* ---------- 엔트리 라이브러리 ---------- */
 EE.CDN = 'https://entry-cdn.pstatic.net';
 EE.ENTRY_LIB = 'https://playentry.org/lib';
+/* 캔버스에 그려지는 그림·소리는 같은 주소에서 불러와야 하므로 이 사이트의 lib 폴더 사용 */
+EE.SITE_LIB = new URL('lib', document.currentScript ? new URL('..', document.currentScript.src) : location.href).href.replace(/\/$/, '');
 EE.ENTRY_CSS = [
     EE.ENTRY_LIB + '/entry-tool/dist/entry-tool.css',
     EE.ENTRY_LIB + '/entry-js/dist/entry.css',
@@ -111,7 +113,7 @@ EE.entryInitOptions = function (extra) {
     return Object.assign(
         {
             type: 'workspace',
-            libDir: EE.ENTRY_LIB,
+            libDir: EE.SITE_LIB,
             entryDir: '/entry-js',
             baseUrl: 'https://playentry.org',
             fonts: [{ name: '나눔고딕', family: 'Nanum Gothic', url: '/css/nanumgothic.css', visible: true }],
@@ -252,8 +254,8 @@ EE.makeProject = function () {
                 {
                     id: 'pic' + Math.random().toString(36).slice(2, 6),
                     dimension: { width: 144, height: 246 },
-                    fileurl: EE.ENTRY_LIB + '/entry-js/images/media/entrybot1.svg',
-                    thumbUrl: EE.ENTRY_LIB + '/entry-js/images/media/entrybot1.svg',
+                    fileurl: EE.SITE_LIB + '/entry-js/images/media/entrybot1.svg',
+                    thumbUrl: EE.SITE_LIB + '/entry-js/images/media/entrybot1.svg',
                     name: '엔트리봇',
                     imageType: 'svg',
                 },
@@ -567,4 +569,17 @@ EE.esc = function (s) {
     return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
+};
+
+/* 엔트리는 장면과 상관없이 변수 창을 모두 보여 주므로, 현재 문제의 변수만 보이게 함 */
+EE.showVarsOf = function (objId) {
+    try {
+        const vc = Entry.variableContainer;
+        vc.variables_.concat(vc.lists_).forEach(function (v) {
+            if (v.object_) v.setVisible(v.object_ === objId);
+        });
+        vc.updateList && vc.updateList();
+    } catch (e) {
+        console.warn(e);
+    }
 };

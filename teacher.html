@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>엔트리 실습 평가 - 교사용</title>
+<link rel="stylesheet" href="css/app.css" />
+</head>
+<body class="teacher">
+<section id="pw" class="screen">
+  <div class="card" style="max-width:420px">
+    <h2>교사용 페이지</h2>
+    <label>비밀번호<input id="in-pw" type="password" autocomplete="current-password" /></label>
+    <p></p>
+    <button id="btn-login" class="btn primary big">들어가기</button>
+    <p id="pw-msg" class="msg"></p>
+  </div>
+</section>
+
+<section id="main" class="hidden">
+  <header class="t-head">
+    <h1>엔트리 실습 평가 · 교사용</h1>
+    <label style="flex-direction:row;align-items:center;color:#fff">학년 <select id="f-grade"></select></label>
+    <label style="flex-direction:row;align-items:center;color:#fff">반 <select id="f-class"></select></label>
+    <button id="btn-refresh" class="btn">새로고침</button>
+    <label style="flex-direction:row;align-items:center;color:#fff;font-weight:normal"><input id="auto" type="checkbox" checked style="width:18px;height:18px" /> 15초마다 자동 새로고침</label>
+    <span class="grow"></span>
+    <a class="btn" href="index.html#preview" target="_blank">문제 미리보기</a>
+    <button id="btn-grade" class="btn primary">채점</button>
+    <button id="btn-excel" class="btn primary">스프레드시트 저장</button>
+  </header>
+  <div class="t-summary" id="summary"></div>
+  <div class="t-wrap">
+    <table class="t">
+      <thead>
+        <tr>
+          <th>학년</th><th>반</th><th>번호</th><th>이름</th><th>상태</th>
+          <th>1번 제출 시각</th><th>2번 제출 시각</th><th>제출 횟수<br />(1번/2번)</th>
+          <th>1번 점수</th><th>2번 점수</th><th>합계</th><th>코드</th><th>관리</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</section>
+
+<div id="modal" class="modal-bg hidden">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="m-title"></h3>
+      <button id="m-entry" class="btn">엔트리 화면으로 보기</button>
+      <button id="m-close" class="btn">닫기</button>
+    </div>
+    <div class="modal-body" id="m-body"></div>
+  </div>
+</div>
+
+<div id="viewer" class="hidden" style="position:fixed;inset:0;background:#fff;z-index:2000;display:flex;flex-direction:column">
+  <div class="exam-head">
+    <div class="ptitle" id="v-title"></div>
+    <div class="actions">
+      <button class="btn" id="v-s1">문제1 장면</button>
+      <button class="btn" id="v-s2">문제2 장면</button>
+      <button class="btn" id="v-close">닫기</button>
+    </div>
+  </div>
+  <div id="v-entry" style="flex:1;position:relative;min-height:0"></div>
+</div>
+
+<script src="js/common.js"></script>
+<script src="js/teacher.js"></script>
+</body>
+</html>
