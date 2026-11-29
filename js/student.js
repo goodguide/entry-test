@@ -171,10 +171,12 @@
             return;
         }
         state.token = r.token;
+        state.spec = r.set || null;
+        state.setCode = r.set_code || null;
         state.submitted[1] = r.p1_submitted_at;
         state.submitted[2] = r.p2_submitted_at;
         state.armed = true;
-        $('who').textContent = w.g + '학년 ' + w.c + '반 ' + w.n + '번 ' + w.name;
+        $('who').textContent = w.g + '학년 ' + w.c + '반 ' + w.n + '번 ' + w.name + (state.setCode === 'practice' ? ' · 연습문제' : '');
         startExam(r.project);
         startExamPolling();
     }
@@ -197,6 +199,8 @@
             try {
                 const st = await EE.rpc('ee_exam_status', { p_grade: state.who.g, p_class: state.who.c });
                 if (st.state === 'ended') endExam();
+                // 연습 중에 선생님이 실제 시험을 시작하면 연습 화면을 닫음
+                else if (state.setCode === 'practice' && st.set && st.set !== 'practice') endExam();
             } catch (e) {}
         }, 5000);
     }
@@ -240,7 +244,7 @@
             Entry.playground && Entry.playground.setBlockMenu && Entry.playground.setBlockMenu();
         } catch (e) {}
         let project = savedProject;
-        if (!project || !project.objects || !project.objects.length) project = EE.makeProject();
+        if (!project || !project.objects || !project.objects.length) project = EE.projectFor(state.spec);
         Entry.loadProject(project);
         goProblem(1);
         window.addEventListener('resize', function () {
@@ -252,7 +256,7 @@
 
     function goProblem(p) {
         state.problem = p;
-        const P = EE.PROBLEMS[p];
+        const P = EE.problemsFor(state.spec)[p];
         $('ptitle').textContent = P.title;
         $('pdesc').innerHTML = P.html;
         $('btn-prev').classList.toggle('hidden', p === 1);
@@ -407,7 +411,7 @@
         try {
             cur = Entry.exportProject();
         } catch (e) {}
-        const init = EE.makeProject();
+        const init = EE.projectFor(state.spec);
         [1, 2].forEach(function (n) {
             const same = cur && EE.signature(EE.parseScript(EE.getProblemObject(cur, n))) === EE.signature(EE.parseScript(EE.getProblemObject(init, n)));
             if (same) out.push(n);
@@ -430,8 +434,14 @@
     }
 
     /* 미리보기: 주소 끝에 #preview 를 붙이면 서버 기록 없이 문제만 열어 봄 (교사 확인용) */
-    if (location.hash === '#preview') {
-        $('who').textContent = '미리보기 (제출되지 않음)';
+    if (location.hash.indexOf('#preview') === 0) {
+        // #preview=A : 교사 화면에서 고른 유형 (교사 화면이 이 컴퓨터에 넘겨 준 내용)
+        const code = decodeURIComponent(location.hash.split('=')[1] || '');
+        try {
+            const sets = JSON.parse(localStorage.getItem('ee_preview_sets') || 'null');
+            state.spec = code && sets ? sets[code] || null : null;
+        } catch (e) {}
+        $('who').textContent = '미리보기 (제출되지 않음)' + (state.spec ? ' · ' + EE.setName(code) : '');
         state.token = null;
         state.preview = true;
         startExam(null);

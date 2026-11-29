@@ -590,3 +590,157 @@ EE.showVarsOf = function (objId) {
         console.warn(e);
     }
 };
+
+/* ================= 문제 유형(연습문제, 유형 A/B/C) =================
+   문제 내용(spec)은 시험이 시작된 반에만 서버에서 내려옴. 여기에는 만드는 방법만 있음. */
+EE.SET_NAMES = { practice: '연습문제', A: '유형 A', B: '유형 B', C: '유형 C' };
+EE.SET_ORDER = ['practice', 'A', 'B', 'C'];
+EE.setName = function (code) {
+    return code ? EE.SET_NAMES[code] || code : '기본 문제';
+};
+
+/* 블록 만들기 도우미 */
+EE._blockMaker = function (prefix) {
+    let n = 0;
+    const B = function (type, params, statements, x, y) {
+        n++;
+        return { id: prefix + String(n).padStart(3, '0'), x: x || 0, y: y || 0, type: type, params: params || [], statements: statements || [] };
+    };
+    return {
+        B: B,
+        t: function (v) { return B('text', [String(v)]); },
+        num: function (v) { return B('number', [String(v)]); },
+        gv: function (v) { return B('get_variable', [v, null]); },
+    };
+};
+
+/* 2번 정답 계산 */
+EE.setExpected2 = function (p2) {
+    const hit = p2.data.filter(function (v) { return v >= p2.th; });
+    return p2.mode === 'count' ? hit.length : hit.reduce(function (a, b) { return a + b; }, 0);
+};
+EE.setExpected1 = function (p1) {
+    let c = 0;
+    for (let k = 1; k <= p1.n; k++) {
+        const r = p1.conds.map(function (q) { return k % q.d === q.r; });
+        if (p1.op === 'AND' ? r[0] && r[1] : r[0] || r[1]) c++;
+    }
+    return c;
+};
+
+/* 문제 설명 */
+EE.setProblems = function (spec) {
+    const p1 = spec.p1, p2 = spec.p2;
+    const opText = p1.op === 'AND' ? '이면서 동시에' : '이거나';
+    const what = p2.mode === 'count' ? p2.th + ' 이상인 항목이 몇 개인지' : p2.th + ' 이상인 값들의 합계';
+    return {
+        1: {
+            title: '1번 문제 (변수 · 반복 · 조건 · 논리 연산 · 중첩)',
+            html:
+                '<p><b>1부터 ' + p1.n + '까지의 수 중에서 ' + p1.conds[0].text + opText + ' ' + p1.conds[1].text + '인 수가 몇 개인지</b> 세어서 엔트리봇이 그 개수를 말하도록 만드세요.</p>' +
+                '<ul><li>변수 <b>수</b>와 <b>개수</b>를 사용합니다. 시작 블록과 변수를 정하는 블록은 미리 조립되어 있습니다.</li>' +
+                '<li>흩어져 있는 블록을 조립하고, 블록 안의 숫자와 선택 항목은 직접 알맞게 바꾸세요.</li>' +
+                '<li><b>시작하기</b> 버튼을 눌러 결과를 확인한 뒤 <b>1번 답안 제출</b>을 누르세요.</li>' +
+                '<li class="skip">1번 문제를 풀지 않아도 다음 문제로 넘어갈 수 있습니다.</li></ul>',
+        },
+        2: {
+            title: '2번 문제 (리스트 · 중첩 제어 · 디버깅)',
+            html:
+                '<p>리스트 <b>' + EE.esc(p2.list) + '</b>에는 ' + p2.data.length + '개의 값이 들어 있습니다. 아래 코드는 <b>' + what + '</b>를 구해서 엔트리봇이 말하도록 만든 것인데, <b>오류가 ' + p2.bugs.length + '군데</b> 있습니다.</p>' +
+                '<ul><li>코드를 실행해 보고 잘못된 부분을 찾아 고치세요. (블록 값 바꾸기, 블록 옮기기, 옆에 놓인 블록 사용하기)</li>' +
+                '<li>변수 <b>번호</b>는 리스트에서 몇 번째 항목을 볼지 나타냅니다.</li>' +
+                '<li>고친 뒤 <b>시작하기</b>로 확인하고 <b>2번 답안 제출</b>을 누르세요. 다 풀었으면 <b>모든 답안 최종 제출</b>을 누르세요.</li></ul>',
+        },
+    };
+};
+
+/* 문제 프로젝트 (answer=true 이면 정답 코드) */
+EE.makeSetProject = function (spec, answer) {
+    const I = EE.IDS;
+    const p = EE.makeProject();
+    const p1 = spec.p1, p2 = spec.p2;
+    const K = EE._blockMaker(answer ? 'a' : 'b');
+    const B = K.B, t = K.t, num = K.num, gv = K.gv;
+    const at = function (blk, x, y) { blk.x = x; blk.y = y; return [blk]; };
+
+    /* ---- 1번 ---- */
+    let s1;
+    if (!answer) {
+        s1 = [
+            [B('when_run_button_click', [null], [], 40, 40), B('set_variable', [I.num, t(0), null]), B('set_variable', [I.cnt, t(0), null])],
+            at(B('repeat_basic', [num(10), null], [[]]), 40, 200),
+            at(B('change_variable', [I.num, t(10), null]), 340, 40),
+            at(B('_if', [B('True', [null]), null], [[]]), 40, 300),
+            at(B('change_variable', [I.cnt, t(10), null]), 340, 110),
+            at(B('boolean_and_or', [B('True', [null]), p1.op === 'AND' ? 'OR' : 'AND', B('True', [null])]), 40, 400),
+            at(B('boolean_basic_operator', [t(10), 'EQUAL', t(10)]), 40, 460),
+            at(B('boolean_basic_operator', [t(10), 'EQUAL', t(10)]), 40, 520),
+            at(B('quotient_and_mod', [null, t(10), null, t(10), null, 'QUOTIENT']), 360, 460),
+            at(B('quotient_and_mod', [null, t(10), null, t(10), null, 'QUOTIENT']), 360, 520),
+            at(gv(I.num), 40, 590),
+            at(gv(I.num), 180, 590),
+            at(gv(I.cnt), 320, 590),
+            at(B('dialog', [t('안녕!'), 'speak', null]), 340, 180),
+        ];
+    } else {
+        const cond = function (q) {
+            return B('boolean_basic_operator', [B('quotient_and_mod', [null, gv(I.num), null, t(q.d), null, 'MOD']), 'EQUAL', t(q.r)]);
+        };
+        s1 = [[
+            B('when_run_button_click', [null], [], 40, 40),
+            B('set_variable', [I.num, t(0), null]),
+            B('set_variable', [I.cnt, t(0), null]),
+            B('repeat_basic', [num(p1.n), null], [[
+                B('change_variable', [I.num, t(1), null]),
+                B('_if', [B('boolean_and_or', [cond(p1.conds[0]), p1.op, cond(p1.conds[1])]), null], [[
+                    B('change_variable', [I.cnt, t(1), null]),
+                ]]),
+            ]]),
+            B('dialog', [gv(I.cnt), 'speak', null]),
+        ]];
+    }
+
+    /* ---- 2번 ---- */
+    const bug = function (k) { return !answer && p2.bugs.indexOf(k) >= 0; };
+    const item = function () { return B('value_of_index_from_list', [null, I.list, null, gv(I.idx), null]); };
+    const cmp = bug('lt')
+        ? B('boolean_basic_operator', [item(), 'LESS', t(p2.th)])
+        : B('boolean_basic_operator', [item(), 'GREATER_OR_EQUAL', t(p2.th)]);
+    const addAcc = B('change_variable', [I.sum, p2.mode === 'count' ? t(1) : item(), null]);
+    const incIdx = B('change_variable', [I.idx, t(1), null]);
+    const setAcc = B('set_variable', [I.sum, t(bug('acc1') ? 1 : 0), null]);
+    const ifBody = [addAcc];
+    if (bug('idxInIf')) ifBody.push(incIdx);
+    const loopBody = [];
+    if (bug('setInLoop')) loopBody.push(setAcc);
+    loopBody.push(B('_if', [cmp, null], [ifBody]));
+    if (!bug('idxInIf') && !bug('idxOut')) loopBody.push(incIdx);
+    const reps = answer ? B('length_of_list', [null, I.list, null]) : num(bug('rep') ? p2.data.length - 1 : p2.data.length);
+    const main = [B('when_run_button_click', [null], [], 40, 40)];
+    if (!bug('setInLoop')) main.push(setAcc);
+    main.push(B('set_variable', [I.idx, t(bug('idx0') ? 0 : 1), null]));
+    main.push(B('repeat_basic', [reps, null], [loopBody]));
+    if (bug('idxOut')) main.push(incIdx);
+    main.push(B('dialog', [gv(I.sum), 'speak', null]));
+    const s2 = [main];
+    if (!answer) s2.push(at(B('length_of_list', [null, I.list, null]), 460, 60));
+
+    EE.getProblemObject(p, 1).script = JSON.stringify(s1);
+    EE.getProblemObject(p, 2).script = JSON.stringify(s2);
+    p.variables.forEach(function (v) {
+        if (v.id === I.sum) v.name = p2.acc;
+        if (v.id === I.list) {
+            v.name = p2.list;
+            v.array = p2.data.map(function (d) { return { data: String(d) }; });
+        }
+    });
+    return p;
+};
+
+/* 유형이 있으면 그 유형, 없으면 기본 문제 */
+EE.projectFor = function (spec) {
+    return spec ? EE.makeSetProject(spec) : EE.makeProject();
+};
+EE.problemsFor = function (spec) {
+    return spec ? EE.setProblems(spec) : EE.PROBLEMS;
+};

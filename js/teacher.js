@@ -23,6 +23,7 @@
             $('pw').classList.add('hidden');
             $('main').classList.remove('hidden');
             exams = r.exams || [];
+            setSets(r.sets);
             setRows(r.rows);
             startAuto();
         } catch (e) {
@@ -42,8 +43,25 @@
         const r = await EE.rpc('ee_teacher_list', { pw: pw });
         if (!r.ok) throw new Error(r.error || '목록을 불러오지 못했습니다.');
         exams = r.exams || [];
+        setSets(r.sets);
         setRows(r.rows);
     }
+    /* 문제 유형 내용 (채점기와 미리보기에서 사용) */
+    function setSets(v) {
+        if (typeof v === 'string') {
+            try { v = JSON.parse(v); } catch (e) { v = null; }
+        }
+        EE.SETS = v || {};
+        try { localStorage.setItem('ee_preview_sets', JSON.stringify(EE.SETS)); } catch (e) {}
+    }
+    $('btn-preview').addEventListener('click', function () {
+        const code = $('f-set').value;
+        if (code && !EE.SETS[code]) {
+            alert('이 문제 유형이 아직 서버에 없습니다. (update_sets.sql을 실행했는지 확인해 주세요)');
+            return;
+        }
+        window.open('index.html#preview' + (code ? '=' + encodeURIComponent(code) : ''), '_blank');
+    });
     async function autoRefresh() {
         try { await refresh(); } catch (e) {}
     }
@@ -69,8 +87,11 @@
     const GRADE = 2;
     let exams = [];
     const EXAM_TEXT = { waiting: '시험 대기 중', running: '시험 중', ended: '시험 종료' };
+    function examOf(c) {
+        return exams.find(function (x) { return x.grade === GRADE && x.class === Number(c); }) || null;
+    }
     function examState(c) {
-        const e = exams.find(function (x) { return x.grade === GRADE && x.class === Number(c); });
+        const e = examOf(c);
         return e ? e.state : 'waiting';
     }
     function renderExam() {
@@ -80,7 +101,8 @@
             el.className = 'exam-state';
         } else {
             const st = examState(appliedClass);
-            el.textContent = appliedClass + '반: ' + EXAM_TEXT[st];
+            const e = examOf(appliedClass);
+            el.textContent = appliedClass + '반: ' + EXAM_TEXT[st] + (st !== 'waiting' && e && e.set_code ? ' (' + EE.setName(e.set_code) + ')' : '');
             el.className = 'exam-state ' + st;
         }
         $('btn-exam-start').disabled = !appliedClass;
@@ -92,16 +114,24 @@
             return;
         }
         const c = Number(appliedClass);
+        const set = $('f-set').value;
+        if (action === 'start' && !set) {
+            alert('시험 시작 전에 "문제" 목록에서 연습문제 또는 유형 A, B, C 중 하나를 고르세요.');
+            $('f-set').focus();
+            return;
+        }
+        const hasPractice = rows.some(function (x) { return x.class === c && x.set_code === 'practice'; });
         const q = action === 'start'
-            ? GRADE + '학년 ' + c + '반 시험을 시작할까요?\n대기 중인 학생들의 화면에 문제가 열립니다.'
+            ? GRADE + '학년 ' + c + '반 시험을 [' + EE.setName(set) + ']로 시작할까요?\n대기 중인 학생들의 화면에 문제가 열립니다.' +
+              (set !== 'practice' && hasPractice ? '\n\n이 반의 연습문제 기록은 지워지고, 학생들은 실제 시험에 새로 응시합니다.' : '')
             : GRADE + '학년 ' + c + '반 시험을 종료할까요?\n제출 여부와 관계없이 모든 학생의 화면이 잠기고, 마지막으로 제출한 답안만 남습니다.';
         if (!confirm(q)) return;
         try {
-            const r = await EE.rpc('ee_teacher_exam', { pw: pw, p_grade: GRADE, p_class: c, p_action: action });
+            const r = await EE.rpc('ee_teacher_exam', { pw: pw, p_grade: GRADE, p_class: c, p_action: action, p_set: action === 'start' ? set : null });
             if (!r.ok) throw new Error(r.error || '실패');
             await refresh();
         } catch (e) {
-            alert('처리하지 못했습니다: ' + e.message + '\n(update_exam.sql을 실행했는지 확인해 주세요)');
+            alert('처리하지 못했습니다: ' + e.message + '\n(update_sets.sql을 실행했는지 확인해 주세요)');
         }
     }
     $('btn-exam-start').addEventListener('click', function () { examAction('start'); });
@@ -113,6 +143,9 @@
     }
     $('btn-search').addEventListener('click', function () {
         appliedClass = $('f-class').value;
+        // 그 반이 이미 시험 중이면 그때 고른 유형을 보여 줌
+        const e = appliedClass ? examOf(appliedClass) : null;
+        $('f-set').value = e && e.state !== 'waiting' && e.set_code ? e.set_code : '';
         pickedId = null;
         allPicked = false;
         render();
@@ -178,6 +211,7 @@
                     '<tr' + (isPicked(x) ? ' class="picked"' : '') + '>' +
                     '<td class="pick" data-pick="' + x.id + '"><span class="vbox">' + (isPicked(x) ? '✔' : '') + '</span></td>' +
                     '<td>' + x.grade + '</td><td>' + x.class + '</td><td>' + x.num + '</td><td>' + EE.esc(x.name) + '</td>' +
+                    '<td>' + (x.set_code === 'practice' ? '<span class="badge b-none">연습문제</span>' : EE.esc(EE.setName(x.set_code))) + '</td>' +
                     '<td><span class="badge ' + s.c + '">' + s.t + '</span>' + (x.locked && x.lock_reason ? '<div class="detail">' + EE.esc(x.lock_reason) + '<br>' + EE.fmtTime(x.locked_at) + '</div>' : '') + '</td>' +
                     '<td>' + EE.fmtTime(x.p1_submitted_at) + '</td><td>' + EE.fmtTime(x.p2_submitted_at) + '</td>' +
                     '<td>' + x.p1_count + ' / ' + x.p2_count + '</td>' +
@@ -192,7 +226,7 @@
             .join('');
         $('pick-all').querySelector('.vbox').textContent = allPicked ? '✔' : '';
         $('pick-all').classList.toggle('on', allPicked);
-        if (!list.length) $('tbody').innerHTML = '<tr><td colspan="14" style="padding:30px;color:#888">아직 응시한 학생이 없습니다.</td></tr>';
+        if (!list.length) $('tbody').innerHTML = '<tr><td colspan="15" style="padding:30px;color:#888">아직 응시한 학생이 없습니다.</td></tr>';
         $('summary').textContent =
             '표시된 학생 ' + cnt.all + '명 · 제출 완료 ' + cnt.done + '명 · 응시 중/일부 제출 ' + cnt.ing + '명 · 부정행위 ' + cnt.cheat + '명 · 마지막 새로고침 ' + EE.fmtTime(new Date());
     }
@@ -380,9 +414,12 @@
                 Entry.changeContainer($('hidden-entry'));
                 entryHost = 'hidden';
             }
-            const bad = { 1: x.project ? g.badBlocks(x.project, 1) : [], 2: x.project ? g.badBlocks(x.project, 2) : [] };
+            const code = x.set_code || null;
+            $('a-title').textContent = '답안확인 · ' + studentLabel(x) + ' · ' + EE.setName(code);
+            const bad = { 1: x.project ? g.badBlocks(x.project, 1, code) : [], 2: x.project ? g.badBlocks(x.project, 2, code) : [] };
             const stu = x.project ? await renderProject(x.project, bad) : null;
-            const ans = await renderProject(g.answerProject());
+            const ans = await renderProject(g.answerProject(code));
+            const answers = g.answersFor ? g.answersFor(code) : g.answers;
             let h = '';
             [1, 2].forEach(function (n) {
                 const d = x.grade_detail && x.grade_detail['p' + n];
@@ -394,7 +431,7 @@
                     info += '<ul class="detail">' + d.checks.map(function (c) { return '<li class="' + (c.ok ? 'ok' : 'no') + '">' + (c.ok ? '✔ ' : '✘ ') + EE.esc(c.name) + '</li>'; }).join('') + '</ul>';
                 h += '<div class="ans-ptitle">' + n + '번 문제</div><div class="ans-grid">' +
                     '<div class="ans-card"><h3>학생 답안 · <span class="ans-score">' + EE.esc(score) + '</span></h3>' + imgsHtml(stu && stu[n], '제출한 코드가 없습니다.') + info + '</div>' +
-                    '<div class="ans-card correct"><h3>정답</h3>' + imgsHtml(ans[n], '') + '<pre class="answer" style="white-space:pre-wrap;font-size:13px">' + EE.esc((g.answers && g.answers[n]) || '') + '</pre></div>' +
+                    '<div class="ans-card correct"><h3>정답</h3>' + imgsHtml(ans[n], '') + '<pre class="answer" style="white-space:pre-wrap;font-size:13px">' + EE.esc((answers && answers[n]) || '') + '</pre></div>' +
                     '</div>';
             });
             $('a-body').innerHTML = h;
@@ -443,14 +480,14 @@
     });
 
     /* ---------- 스프레드시트 ---------- */
-    const HEAD = ['학년', '반', '번호', '이름', '상태', '1번 제출 시각', '2번 제출 시각', '1번 제출 횟수', '2번 제출 횟수', '1번 점수', '1번 평가', '2번 점수', '2번 평가', '합계', '부정행위 사유', '1번 코드', '2번 코드'];
+    const HEAD = ['학년', '반', '번호', '이름', '문제', '상태', '1번 제출 시각', '2번 제출 시각', '1번 제출 횟수', '2번 제출 횟수', '1번 점수', '1번 평가', '2번 점수', '2번 평가', '합계', '부정행위 사유', '1번 코드', '2번 코드'];
     function toRow(x) {
         const d = x.grade_detail || {};
         let c1 = '', c2 = '';
         try { c1 = x.project ? EE.codeToText(x.project, 1) : ''; } catch (e) { c1 = '(코드를 읽지 못함)'; }
         try { c2 = x.project ? EE.codeToText(x.project, 2) : ''; } catch (e) { c2 = '(코드를 읽지 못함)'; }
         return [
-            x.grade, x.class, x.num, x.name, status(x).t,
+            x.grade, x.class, x.num, x.name, EE.setName(x.set_code), status(x).t,
             EE.fmtTime(x.p1_submitted_at), EE.fmtTime(x.p2_submitted_at), x.p1_count, x.p2_count,
             scoresOf(x).s1, scoresOf(x).l1,
             scoresOf(x).s2, scoresOf(x).l2,
@@ -504,6 +541,10 @@
         const text = [HEAD].concat(list.map(toRow)).map(function (r) { return r.map(esc).join(','); }).join('\r\n');
         return new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' });
     }
+    /* 저장·복사에는 연습문제 기록을 넣지 않음 */
+    function examRows() {
+        return filtered().filter(function (x) { return x.set_code !== 'practice'; });
+    }
     async function refreshQuiet() {
         try { await refresh(); } catch (e) {}
     }
@@ -513,7 +554,7 @@
         btn.disabled = true;
         btn.textContent = '만드는 중...';
         await refreshQuiet();
-        const list = filtered();
+        const list = examRows();
         try {
             await loadXlsx();
             const wb = XLSX.utils.book_new();
@@ -522,7 +563,7 @@
                 const k = x.grade + '학년 ' + x.class + '반';
                 (groups[k] = groups[k] || []).push(x);
             });
-            const widths = [5, 4, 5, 9, 10, 19, 19, 6, 6, 6, 12, 6, 12, 6, 24, 60, 60].map(function (w) { return { wch: w }; });
+            const widths = [5, 4, 5, 9, 9, 10, 19, 19, 6, 6, 6, 12, 6, 12, 6, 24, 60, 60].map(function (w) { return { wch: w }; });
             const addSheet = function (name, rowsOf) {
                 const ws = XLSX.utils.aoa_to_sheet([HEAD].concat(rowsOf.map(toRow)));
                 ws['!cols'] = widths;
@@ -544,7 +585,7 @@
 
     $('btn-copy').addEventListener('click', async function () {
         await refreshQuiet();
-        const list = filtered();
+        const list = examRows();
         const cell = function (v) {
             v = v === null || v === undefined ? '' : String(v);
             return /[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
