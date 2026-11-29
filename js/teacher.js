@@ -644,9 +644,53 @@
             if (!r.ok) throw new Error('실패');
             $('roster').classList.add('hidden');
             await refreshQuiet();
-            note(appliedClass + '반 학생 ' + r.count + '명을 등록했습니다.');
+            note(appliedClass + '반 학생 ' + r.count + '명을 저장했습니다.');
         } catch (e) {
-            $('r-msg').textContent = '등록하지 못했습니다: ' + e.message + ' (update_roster.sql을 실행했는지 확인해 주세요)';
+            $('r-msg').textContent = '저장하지 못했습니다: ' + e.message + ' (update_roster.sql을 실행했는지 확인해 주세요)';
+        }
+    });
+
+    /* ---------- 학생 추가: 명렬에 한 명씩 추가 (빠진 학생) ---------- */
+    for (let i = 1; i <= 40; i++) $('as-num').insertAdjacentHTML('beforeend', '<option value="' + i + '">' + i + '번</option>');
+    function classRoster() {
+        return roster.filter(function (r) { return r.grade === GRADE && String(r.class) === appliedClass; });
+    }
+    $('btn-addst').addEventListener('click', function () {
+        if (!appliedClass) {
+            alert('먼저 반을 고르고 조회를 누른 뒤 "학생 추가"를 누르세요.');
+            return;
+        }
+        const used = classRoster().map(function (r) { return r.num; });
+        let n = 1;
+        while (used.indexOf(n) >= 0 && n < 40) n++;
+        $('as-title').textContent = GRADE + '학년 ' + appliedClass + '반 학생 추가';
+        $('as-num').value = String(n);
+        $('as-name').value = '';
+        $('as-msg').textContent = '';
+        $('addst').classList.remove('hidden');
+        $('as-name').focus();
+    });
+    $('as-cancel').addEventListener('click', function () { $('addst').classList.add('hidden'); });
+    $('as-name').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('as-save').click(); });
+    $('as-save').addEventListener('click', async function () {
+        const n = Number($('as-num').value);
+        const name = $('as-name').value.trim();
+        if (!/^[가-힣]{2,10}$/.test(name)) {
+            $('as-msg').textContent = '이름을 한글로 입력하세요.';
+            return;
+        }
+        const list = classRoster().map(function (r) { return { num: r.num, name: r.name }; });
+        const old = list.find(function (r) { return r.num === n; });
+        if (old && !confirm(n + '번은 이미 ' + old.name + ' 학생으로 등록되어 있습니다. ' + name + '(으)로 바꿀까요?')) return;
+        const items = list.filter(function (r) { return r.num !== n; }).concat([{ num: n, name: name }]);
+        try {
+            const r = await EE.rpc('ee_teacher_roster', { pw: pw, p_grade: GRADE, p_class: Number(appliedClass), p_items: items });
+            if (!r.ok) throw new Error('실패');
+            $('addst').classList.add('hidden');
+            await refreshQuiet();
+            note(appliedClass + '반 ' + n + '번 ' + name + ' 학생을 명렬에 추가했습니다.');
+        } catch (e) {
+            $('as-msg').textContent = '추가하지 못했습니다: ' + e.message;
         }
     });
 

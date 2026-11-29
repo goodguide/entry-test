@@ -6,6 +6,8 @@
 <meta name="robots" content="noindex" />
 <title>엔트리 실습 평가 - 교사용</title>
 <link rel="stylesheet" href="css/app.css?v=23" />
+<!-- 엔트리 화면을 불러오면 페이지 스크롤이 꺼지므로 교사용 목록은 항상 스크롤되게 함 -->
+<style>html, html body.teacher { overflow: auto !important; height: auto !important; }</style>
 </head>
 <body class="teacher">
 <section id="pw" class="screen">
@@ -26,6 +28,7 @@
     <label style="flex-direction:row;align-items:center;color:#fff">유형 <select id="f-type"><option value="">전체</option><option value="practice">연습문제</option><option value="A">유형 A</option><option value="B">유형 B</option><option value="C">유형 C</option><option value="none">기본 문제</option></select></label>
     <button id="btn-search" class="btn primary">조회</button>
     <button id="btn-roster" class="btn">학생 입력</button>
+    <button id="btn-addst" class="btn">학생 추가</button>
     <label style="flex-direction:row;align-items:center;color:#fff" title="홀수 번호 학생이 풀 문제">홀수출제 <select id="f-set"><option value="">유형 선택</option><option value="practice">연습문제</option><option value="A">유형 A</option><option value="B">유형 B</option><option value="C">유형 C</option></select></label>
     <label style="flex-direction:row;align-items:center;color:#fff" title="짝수 번호 학생이 풀 문제">짝수출제 <select id="f-set-even"><option value="">유형 선택</option><option value="practice">연습문제</option><option value="A">유형 A</option><option value="B">유형 B</option><option value="C">유형 C</option></select></label>
     <span id="exam-state" class="exam-state"></span>
@@ -71,10 +74,19 @@
 <div id="roster" class="modal-bg hidden" style="z-index:3000">
   <div class="modal" style="width:min(520px,92vw);padding:18px 22px;text-align:left">
     <h2 id="r-title" style="margin-top:0">학생 입력</h2>
-    <p class="detail">메모장에서 번호와 이름을 복사해 붙여 넣으세요. 한 줄에 한 명씩, 번호와 이름 사이는 띄어쓰기·탭·쉼표 모두 됩니다. (예: <b>1 홍길동</b>)<br>등록하면 이 반 학생은 명렬과 같은 번호·이름으로만 들어올 수 있습니다.</p>
+    <p class="detail">메모장에서 번호와 이름을 복사해 붙여 넣으세요. 한 줄에 한 명씩, 번호와 이름 사이는 띄어쓰기·탭·쉼표 모두 됩니다. (예: <b>1 홍길동</b>)<br>'저장'을 누르면 서버에 저장되어 다음에 다시 열어도 그대로 남습니다. 저장한 뒤에는 이 반 학생은 명렬과 같은 번호·이름으로만 들어올 수 있습니다.</p>
     <textarea id="r-text" rows="14" style="width:100%;font-size:15px" placeholder="1 홍길동&#10;2 김철수&#10;3 이영희"></textarea>
     <p id="r-msg" class="msg"></p>
-    <div style="text-align:right"><button id="r-cancel" class="btn">취소</button> <button id="r-save" class="btn primary">등록</button></div>
+    <div style="text-align:right"><button id="r-cancel" class="btn">취소</button> <button id="r-save" class="btn primary">저장</button></div>
+  </div>
+</div>
+<!-- 학생 한 명 추가 -->
+<div id="addst" class="modal-bg hidden" style="z-index:3000">
+  <div class="modal" style="width:min(420px,92vw);padding:18px 22px;text-align:left">
+    <h2 id="as-title" style="margin-top:0">학생 추가</h2>
+    <div style="display:flex;gap:8px;align-items:center">번호 <select id="as-num"></select> 이름 <input id="as-name" style="width:140px" /></div>
+    <p id="as-msg" class="msg"></p>
+    <div style="text-align:right"><button id="as-cancel" class="btn">취소</button> <button id="as-save" class="btn primary">추가</button></div>
   </div>
 </div>
 <!-- 초기화 확인 -->
@@ -91,6 +103,6 @@
 <div id="hidden-entry" style="position:fixed;left:-6000px;top:0;width:1400px;height:900px;overflow:hidden"></div>
 
 <script src="js/common.js?v=12"></script>
-<script src="js/teacher.js?v=30"></script>
+<script src="js/teacher.js?v=31"></script>
 </body>
 </html>
