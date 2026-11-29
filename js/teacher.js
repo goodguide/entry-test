@@ -104,6 +104,7 @@
 
     function status(x) {
         if (x.locked) return { t: '부정행위', c: 'b-cheat' };
+        if (x.finished_at) return { t: '최종 제출', c: 'b-done' };
         if (x.p1_submitted_at && x.p2_submitted_at) return { t: '제출 완료', c: 'b-done' };
         if (x.p1_submitted_at) return { t: '1번만 제출', c: 'b-p1' };
         if (x.p2_submitted_at) return { t: '2번만 제출', c: 'b-p1' };
@@ -136,7 +137,7 @@
                     '<td class="score">' + sc.s2 + lvl(2) + '</td>' +
                     '<td class="score">' + sc.total + '</td>' +
                     '<td><button class="btn" data-view="' + x.id + '">보기</button></td>' +
-                    '<td>' + (x.locked ? '<button class="btn" data-unlock="' + x.id + '">잠금 해제</button> ' : '') + '<button class="btn danger" data-del="' + x.id + '">삭제</button></td>' +
+                    '<td>' + (x.locked ? '<button class="btn" data-unlock="' + x.id + '">잠금 해제</button> ' : x.finished_at ? '<button class="btn" data-unlock="' + x.id + '">다시 응시 허용</button> ' : '') + '<button class="btn danger" data-del="' + x.id + '">삭제</button></td>' +
                     '</tr>'
                 );
             })

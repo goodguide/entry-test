@@ -100,3 +100,7 @@ td.pick .vbox, th.pick .vbox { display: inline-block; width: 24px; height: 24px;
 tr.picked td.pick .vbox, th.pick .vbox { border-color: #c62828; }
 tr.picked td { background: #fff8d6; }
 .bad-note { display: inline-block; background: #ffebee; color: #c62828; font-weight: bold; border: 2px solid #ff1744; border-radius: 6px; padding: 3px 10px; margin-bottom: 4px; }
+
+#done { display: flex; align-items: center; justify-content: center; background: #e8f5e9; position: fixed; inset: 0; z-index: 100000; }
+#entryContainer.locked { opacity: .45; filter: grayscale(.6); pointer-events: none; user-select: none; }
+#entryContainer.locked::after { content: ''; position: absolute; inset: 0; }

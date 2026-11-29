@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>엔트리 실습 평가</title>
-<link rel="stylesheet" href="css/app.css?v=8" />
+<link rel="stylesheet" href="css/app.css?v=9" />
 </head>
 <body class="student">
 <!-- 1. 로그인 -->
@@ -63,6 +63,23 @@
   </div>
 </div>
 
+<!-- 최종 제출 완료 메시지 -->
+<div id="done-modal" class="modal-bg hidden" style="z-index:100001">
+  <div class="modal" style="width:min(460px,92vw);text-align:center">
+    <div style="padding:34px 26px 10px;font-size:24px;font-weight:bold;color:#2e7d32">✔ 모든 답안이 제출 완료되었습니다.</div>
+    <div style="padding:16px 26px 28px"><button class="btn primary big" id="done-ok">확인</button></div>
+  </div>
+</div>
+
+<!-- 5. 제출 완료 화면 -->
+<section id="done" class="screen hidden">
+  <div class="cheat-box" style="color:#2e7d32">
+    <div class="cheat-icon">✔</div>
+    <h1 style="font-size:44px">제출 완료</h1>
+    <p id="done-text" style="color:#333"></p>
+  </div>
+</section>
+
 <!-- 4. 부정행위 -->
 <section id="cheat" class="screen hidden">
   <div class="cheat-box">
@@ -72,7 +89,7 @@
   </div>
 </section>
 
-<script src="js/common.js?v=8"></script>
-<script src="js/student.js?v=8"></script>
+<script src="js/common.js?v=9"></script>
+<script src="js/student.js?v=9"></script>
 </body>
 </html>

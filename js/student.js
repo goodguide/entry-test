@@ -3,7 +3,7 @@
         return document.getElementById(id);
     };
     const show = function (id) {
-        ['login', 'loading', 'exam', 'cheat'].forEach(function (s) {
+        ['login', 'loading', 'exam', 'cheat', 'done'].forEach(function (s) {
             $(s).classList.toggle('hidden', s !== id);
         });
     };
@@ -13,7 +13,7 @@
     /* ---------- 부정행위 감지 ---------- */
     let blurTimer = null;
     function cheat(reason) {
-        if (!state.armed || state.cheated) return;
+        if (!state.armed || state.cheated || state.finished) return;
         state.cheated = true;
         state.armed = false;
         EE.cheatBeacon(state.token, reason);
@@ -124,6 +124,10 @@
             return;
         }
         if (!r.ok) {
+            if (r.finished) {
+                showDone('이미 모든 답안을 최종 제출했습니다.' + (r.finished_at ? '<br>제출 시각: ' + EE.fmtTime(r.finished_at) : ''));
+                return;
+            }
             if (r.locked) {
                 $('cheat-detail').innerHTML = '이미 응시한 기록이 있거나 부정행위로 잠긴 학생입니다.<br />다시 응시할 수 없습니다. 선생님께 알려 주세요.';
                 show('cheat');
@@ -233,6 +237,10 @@
                     cheat('잠긴 상태에서 제출 시도');
                     return false;
                 }
+                if (r.finished) {
+                    finishExam();
+                    return false;
+                }
                 if (!r.ok) throw new Error(r.error || '제출 실패');
                 state.submitted[list[i]] = r.at;
             }
@@ -251,11 +259,64 @@
     });
 
     $('btn-final').addEventListener('click', async function () {
-        if (state.cheated || state.preview) return submitProblems([1, 2], [this]);
+        if (state.cheated || state.finished) return;
+        if (state.preview) {
+            flash('미리보기에서는 제출되지 않습니다.');
+            return;
+        }
         const unsolved = unsolvedProblems();
-        if (unsolved.length && !(await ask('아직 풀지 않은 문제가 있습니다. (' + unsolved.join(', ') + '번)<br><b>정말 제출하시겠습니까?</b>'))) return;
-        if (await submitProblems([1, 2], [this, $('btn-submit')])) flash('1번, 2번 답안이 모두 최종 제출되었습니다.');
+        const q = (unsolved.length ? '아직 풀지 않은 문제가 있습니다. (' + unsolved.join(', ') + '번)<br>' : '') +
+            '<b>정말 제출하시겠습니까?</b><br><span style="font-size:15px;color:#c62828">최종 제출 후에는 코드를 고치거나 다시 제출할 수 없습니다.</span>';
+        if (!(await ask(q))) return;
+        const btns = [this, $('btn-submit'), $('btn-prev'), $('btn-next')];
+        btns.forEach(function (b) { b.disabled = true; });
+        $('save-msg').textContent = '최종 제출 중...';
+        try {
+            if (Entry.engine && Entry.engine.state !== 'stop') Entry.engine.toggleStop();
+        } catch (e) {}
+        try {
+            const project = Entry.exportProject();
+            const r = await EE.rpc('ee_finish', { p_token: state.token, p_project: project });
+            if (r.locked) {
+                state.armed = true;
+                cheat('잠긴 상태에서 제출 시도');
+                return;
+            }
+            if (!r.ok) throw new Error(r.error || '제출 실패');
+            state.submitted[1] = state.submitted[2] = r.at;
+            finishExam();
+        } catch (e) {
+            btns.forEach(function (b) { b.disabled = false; });
+            $('save-msg').textContent = '최종 제출 실패: ' + e.message + ' 다시 눌러 주세요.';
+        }
     });
+
+    /* 최종 제출 뒤: 부정행위 감지 끄기, 편집 잠그고 흐리게, 완료 메시지 */
+    function finishExam() {
+        state.finished = true;
+        state.armed = false; // 이제 창을 닫아도 부정행위가 아님
+        clearTimeout(blurTimer);
+        ['btn-final', 'btn-submit', 'btn-prev', 'btn-next'].forEach(function (id) { $(id).disabled = true; });
+        $('save-msg').textContent = '최종 제출 완료: ' + EE.fmtTime(state.submitted[2]);
+        try {
+            if (Entry.engine && Entry.engine.state !== 'stop') Entry.engine.toggleStop();
+        } catch (e) {}
+        $('entryContainer').classList.add('locked');
+        $('done-modal').classList.remove('hidden');
+    }
+    $('done-ok').addEventListener('click', function () {
+        $('done-modal').classList.add('hidden');
+        try { window.close(); } catch (e) {}
+        // 브라우저가 창 닫기를 막으면 완료 화면을 보여 줌
+        setTimeout(function () {
+            showDone('모든 답안이 제출 완료되었습니다.<br>이 창(탭)을 닫아 주세요.');
+        }, 300);
+    });
+    function showDone(html) {
+        state.armed = false;
+        $('done-text').innerHTML = html;
+        show('done');
+    }
 
     /* 풀지 않은 문제: 처음 상태 그대로이거나, 1번을 한 번도 제출하지 않은 경우 */
     function unsolvedProblems() {
