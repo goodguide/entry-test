@@ -294,7 +294,7 @@
                     '<tr' + (isPicked(x) ? ' class="picked"' : '') + '>' +
                     '<td class="pick" data-pick="' + x.id + '"><span class="vbox">' + (isPicked(x) ? '✔' : '') + '</span></td>' +
                     '<td>' + x.grade + '</td><td>' + x.class + '</td><td>' + x.num + '</td><td>' + EE.esc(x.name) + '</td>' +
-                    '<td>' + (x.set_code === 'practice' ? '<span class="badge b-none">연습문제</span>' : EE.esc(EE.setName(x.set_code))) + '</td>' +
+                    '<td>' + (x.pseudo && !x.set_code ? '-' : x.set_code === 'practice' ? '<span class="badge b-none">연습문제</span>' : EE.esc(EE.setName(x.set_code))) + '</td>' +
                     '<td><span class="badge ' + s.c + '">' + s.t + '</span>' + (x.locked && x.lock_reason ? '<div class="detail">' + EE.esc(x.lock_reason) + '<br>' + EE.fmtTime(x.locked_at) + '</div>' : '') + '</td>' +
                     (x.pseudo
                         ? '<td colspan="7" class="detail">' + (x.astate === 'absent' ? '결석 처리 ' : x.astate === 'go' ? '시험 시작 ' : '평가 시작 누름 ') + EE.fmtTime(x.at) + '</td>' +
