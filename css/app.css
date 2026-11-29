@@ -135,3 +135,9 @@ tr.row-off .badge { background: #bdbdbd; color: #616161; }
 .b-off { background: #bdbdbd; color: #424242; }
 .btn.small { padding: 3px 10px; font-size: 13px; }
 tr.row-absent.picked td { background: #fff3b0 !important; }
+/* 교사용 틀고정: 위쪽 메뉴·요약·표 머리글은 고정, 학생 명단만 스크롤 */
+body.teacher #main:not(.hidden) { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+body.teacher #main > .t-head, body.teacher #main > .t-summary, body.teacher #main > .id-errors { flex: none; }
+body.teacher #main > .id-errors { max-height: 22vh; overflow: auto; }
+body.teacher #main > .t-wrap { flex: 1; min-height: 0; overflow: auto; padding-bottom: 12px; }
+body.teacher table.t thead th { position: sticky; top: 0; z-index: 2; box-shadow: 0 1px 0 #dde3ea; }
