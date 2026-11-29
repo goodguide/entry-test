@@ -81,3 +81,6 @@ input.fixed { background: #eef2f6; color: #333; font-weight: bold; }
 select { background: #fff; }
 .btn.final { background: #ff7a00; color: #fff; border: 2px solid #d96500; font-size: 16px; padding: 9px 20px; }
 .btn.final:hover:not(:disabled) { background: #ff8f26; }
+.ans-col h4 { margin: 4px 0; }
+.ans-col pre.answer { background: #f1f8e9; border-color: #c5e1a5; }
+.ans-sep { grid-column: 1 / -1; border-top: 2px dashed #cfd8dc; margin: 4px 0; }

@@ -191,17 +191,69 @@
         $('viewer').classList.add('hidden');
     });
 
+    async function loadGrader() {
+        if (grader) return grader;
+        const c = await EE.rpc('ee_teacher_config', { pw: pw });
+        if (!c.ok || !c.grader) throw new Error('채점기를 불러오지 못했습니다.');
+        grader = new Function('EE', c.grader)(EE);
+        return grader;
+    }
+
+    /* ---------- 정답보기 ---------- */
+    function studentLabel(x) {
+        return x.grade + '학년 ' + x.class + '반 ' + x.num + '번 ' + x.name;
+    }
+    function renderAnswer() {
+        const id = Number($('a-student').value);
+        const x = rows.find(function (r) { return r.id === id; });
+        const A = (grader && grader.answers) || {};
+        let h = '';
+        [1, 2].forEach(function (n) {
+            if (n === 2) h += '<div class="ans-sep"></div>';
+            const d = x && x.grade_detail && x.grade_detail['p' + n];
+            let info = '';
+            if (x) {
+                info = '<div class="detail">제출 시각: ' + (EE.fmtTime(x['p' + n + '_submitted_at']) || '제출 안 함') +
+                    (x['score' + n] != null ? ' · 점수 ' + x['score' + n] + '점 (' + EE.esc(d ? d.level : '') + ')' : ' · 아직 채점 안 함') + '</div>';
+                if (d && d.run) info += '<div class="detail">실행 결과: 말한 값 <b>' + EE.esc(d.run.said == null ? '(없음)' : d.run.said) + '</b> (정답 ' + d.run.expected + ')' + (d.run.error ? ' · 오류: ' + EE.esc(d.run.error) : '') + '</div>';
+                if (d && d.checks && d.checks.length)
+                    info += '<ul class="detail">' + d.checks.map(function (c) { return '<li class="' + (c.ok ? 'ok' : 'no') + '">' + (c.ok ? '✔ ' : '✘ ') + EE.esc(c.name) + '</li>'; }).join('') + '</ul>';
+            }
+            const code = x ? (x.project ? EE.codeToText(x.project, n) : '(제출한 코드 없음)') : '(위에서 학생을 고르세요)';
+            h += '<div class="ans-col"><h4>' + n + '번 · 학생 코드' + (x ? ' (' + EE.esc(studentLabel(x)) + ')' : '') + '</h4><pre>' + EE.esc(code) + '</pre>' + info + '</div>';
+            h += '<div class="ans-col"><h4>' + n + '번 · 정답 코드</h4><pre class="answer">' + EE.esc(A[n] || '(정답을 불러오지 못함)') + '</pre></div>';
+        });
+        $('a-body').innerHTML = h;
+    }
+    $('btn-answer').addEventListener('click', async function () {
+        try {
+            await loadGrader();
+        } catch (e) {
+            alert(e.message);
+            return;
+        }
+        const list = filtered();
+        const cur = $('a-student').value;
+        $('a-student').innerHTML = '<option value="">학생 선택</option>' + list.map(function (x) {
+            return '<option value="' + x.id + '">' + EE.esc(studentLabel(x)) + '</option>';
+        }).join('');
+        if (list.some(function (x) { return String(x.id) === cur; })) $('a-student').value = cur;
+        else if (list.length) $('a-student').value = String(list[0].id);
+        renderAnswer();
+        $('answer').classList.remove('hidden');
+    });
+    $('a-student').addEventListener('change', renderAnswer);
+    $('a-close').addEventListener('click', function () {
+        $('answer').classList.add('hidden');
+    });
+
     /* ---------- 채점 ---------- */
     $('btn-grade').addEventListener('click', async function () {
         const btn = this;
         btn.disabled = true;
         btn.textContent = '채점 중...';
         try {
-            if (!grader) {
-                const c = await EE.rpc('ee_teacher_config', { pw: pw });
-                if (!c.ok || !c.grader) throw new Error('채점기를 불러오지 못했습니다.');
-                grader = new Function('EE', c.grader)(EE);
-            }
+            await loadGrader();
             await refresh();
             const items = rows.map(function (x) {
                 const g = grader(x);
