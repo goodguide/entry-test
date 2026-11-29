@@ -1,0 +1,233 @@
+(function () {
+    const $ = function (id) {
+        return document.getElementById(id);
+    };
+    const show = function (id) {
+        ['login', 'loading', 'exam', 'cheat'].forEach(function (s) {
+            $(s).classList.toggle('hidden', s !== id);
+        });
+    };
+
+    const state = { token: null, armed: false, cheated: false, problem: 1, submitted: { 1: null, 2: null } };
+
+    /* ---------- 부정행위 감지 ---------- */
+    let blurTimer = null;
+    function cheat(reason) {
+        if (!state.armed || state.cheated) return;
+        state.cheated = true;
+        state.armed = false;
+        EE.cheatBeacon(state.token, reason);
+        try {
+            if (window.Entry && Entry.engine) Entry.engine.toggleStop && Entry.engine.toggleStop();
+        } catch (e) {}
+        try {
+            localStorage.setItem('ee_cheated', '1');
+        } catch (e) {}
+        show('cheat');
+        document.body.classList.add('cheated');
+    }
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'hidden') cheat('다른 탭/창으로 이동하거나 창을 최소화함');
+    });
+    window.addEventListener('blur', function () {
+        if (!state.armed) return;
+        clearTimeout(blurTimer);
+        blurTimer = setTimeout(function () {
+            if (!document.hasFocus()) cheat('평가 창을 벗어남 (다른 프로그램/창 선택)');
+        }, 1500);
+    });
+    window.addEventListener('focus', function () {
+        clearTimeout(blurTimer);
+    });
+    window.addEventListener('beforeunload', function (e) {
+        if (!state.armed) return;
+        e.preventDefault();
+        e.returnValue = '';
+        return '';
+    });
+    window.addEventListener('pagehide', function () {
+        if (state.armed) cheat('창을 닫거나 새로고침함');
+    });
+    // 새 창/탭 단축키, 새로고침 키 막기 (막을 수 있는 것만)
+    window.addEventListener(
+        'keydown',
+        function (e) {
+            if (!state.armed) return;
+            const k = (e.key || '').toLowerCase();
+            if (k === 'f5' || ((e.ctrlKey || e.metaKey) && ['r', 'n', 't', 'w', 'p', 'u'].indexOf(k) >= 0)) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        },
+        true
+    );
+    document.addEventListener('contextmenu', function (e) {
+        if (state.armed && !(e.target.closest && e.target.closest('#entryContainer'))) e.preventDefault();
+    });
+
+    /* ---------- 로그인 ---------- */
+    try {
+        if (localStorage.getItem('ee_cheated') === '1') {
+            // 같은 컴퓨터에서 이미 부정행위로 잠긴 경우에도 서버에서 다시 확인함
+        }
+    } catch (e) {}
+
+    $('btn-start').addEventListener('click', async function () {
+        const g = parseInt($('in-grade').value, 10);
+        const c = parseInt($('in-class').value, 10);
+        const n = parseInt($('in-num').value, 10);
+        const name = $('in-name').value.trim();
+        const msg = $('login-msg');
+        if (!g || !c || !n || !name) {
+            msg.textContent = '학년, 반, 번호, 이름을 모두 입력하세요.';
+            return;
+        }
+        if (!confirm(g + '학년 ' + c + '반 ' + n + '번 ' + name + '\n\n맞으면 확인을 누르세요. 평가가 시작되면 이 창을 벗어날 수 없습니다.')) return;
+        this.disabled = true;
+        msg.textContent = '확인 중...';
+        let r;
+        try {
+            r = await EE.rpc('ee_start', { p_grade: g, p_class: c, p_num: n, p_name: name });
+        } catch (e) {
+            msg.textContent = '서버에 연결할 수 없습니다. 선생님께 알려 주세요. (' + e.message + ')';
+            this.disabled = false;
+            return;
+        }
+        if (!r.ok) {
+            if (r.locked) {
+                $('cheat-detail').innerHTML = '이미 응시한 기록이 있거나 부정행위로 잠긴 학생입니다.<br />다시 응시할 수 없습니다. 선생님께 알려 주세요.';
+                show('cheat');
+                return;
+            }
+            msg.textContent = r.error || '오류가 발생했습니다.';
+            this.disabled = false;
+            return;
+        }
+        state.token = r.token;
+        state.submitted[1] = r.p1_submitted_at;
+        state.submitted[2] = r.p2_submitted_at;
+        state.armed = true;
+        $('who').textContent = g + '학년 ' + c + '반 ' + n + '번 ' + name;
+        startExam(r.project);
+    });
+
+    /* ---------- 엔트리 ---------- */
+    async function startExam(savedProject) {
+        show('loading');
+        try {
+            await EE.loadEntryLibs(function (i, total) {
+                $('load-bar').style.width = Math.round((i / total) * 100) + '%';
+            });
+        } catch (e) {
+            $('loading').querySelector('h2').textContent = e.message;
+            return;
+        }
+        show('exam');
+        Entry.creationChangedEvent = new Entry.Event(window);
+        Entry.init($('entryContainer'), EE.entryInitOptions());
+        try {
+            Entry.playground && Entry.playground.setBlockMenu && Entry.playground.setBlockMenu();
+        } catch (e) {}
+        let project = savedProject;
+        if (!project || !project.objects || !project.objects.length) project = EE.makeProject();
+        Entry.loadProject(project);
+        if (state.submitted[1]) $('btn-next').disabled = false;
+        goProblem(1);
+        window.addEventListener('resize', function () {
+            try {
+                Entry.windowResized && Entry.windowResized.notify();
+            } catch (e) {}
+        });
+    }
+
+    function goProblem(p) {
+        state.problem = p;
+        const P = EE.PROBLEMS[p];
+        $('ptitle').textContent = P.title;
+        $('pdesc').innerHTML = P.html;
+        $('btn-prev').classList.toggle('hidden', p === 1);
+        $('btn-next').classList.toggle('hidden', p === 2);
+        try {
+            if (Entry.engine && Entry.engine.state !== 'stop') Entry.engine.toggleStop();
+        } catch (e) {}
+        try {
+            const scene = Entry.scene.getSceneById(p === 1 ? EE.IDS.scene1 : EE.IDS.scene2);
+            if (scene) Entry.scene.selectScene(scene);
+            const obj = Entry.container.getObject(p === 1 ? EE.IDS.obj1 : EE.IDS.obj2);
+            if (obj) Entry.container.selectObject(obj.id);
+        } catch (e) {
+            console.warn(e);
+        }
+        updateSaveMsg();
+    }
+
+    function updateSaveMsg() {
+        const t = state.submitted[state.problem];
+        $('save-msg').textContent = t ? '마지막 제출: ' + EE.fmtTime(t) : '아직 제출하지 않음';
+    }
+
+    $('btn-next').addEventListener('click', function () {
+        goProblem(2);
+    });
+    $('btn-prev').addEventListener('click', function () {
+        goProblem(1);
+    });
+
+    $('btn-submit').addEventListener('click', async function () {
+        if (state.cheated) return;
+        if (state.preview) {
+            flash('미리보기에서는 제출되지 않습니다.');
+            $('btn-next').disabled = false;
+            return;
+        }
+        const btn = this;
+        btn.disabled = true;
+        $('save-msg').textContent = '제출 중...';
+        try {
+            if (Entry.engine && Entry.engine.state !== 'stop') Entry.engine.toggleStop();
+        } catch (e) {}
+        let project;
+        try {
+            project = Entry.exportProject();
+        } catch (e) {
+            $('save-msg').textContent = '코드를 읽지 못했습니다. 다시 눌러 주세요.';
+            btn.disabled = false;
+            return;
+        }
+        try {
+            const r = await EE.rpc('ee_submit', { p_token: state.token, p_problem: state.problem, p_project: project });
+            if (r.locked) {
+                state.armed = true;
+                cheat('잠긴 상태에서 제출 시도');
+                return;
+            }
+            if (!r.ok) throw new Error(r.error || '제출 실패');
+            state.submitted[state.problem] = r.at;
+            updateSaveMsg();
+            flash(state.problem + '번 문제가 저장 및 제출되었습니다.');
+            if (state.problem === 1) $('btn-next').disabled = false;
+        } catch (e) {
+            $('save-msg').textContent = '제출 실패: ' + e.message + ' 다시 눌러 주세요.';
+        }
+        btn.disabled = false;
+    });
+
+    /* 미리보기: 주소 끝에 #preview 를 붙이면 서버 기록 없이 문제만 열어 봄 (교사 확인용) */
+    if (location.hash === '#preview') {
+        $('who').textContent = '미리보기 (제출되지 않음)';
+        state.token = null;
+        state.preview = true;
+        startExam(null);
+        $('btn-submit').addEventListener('click', function (e) {}, true);
+    }
+
+    function flash(text) {
+        const d = document.createElement('div');
+        d.className = 'toast';
+        d.textContent = text;
+        document.body.appendChild(d);
+        setTimeout(function () {
+            d.remove();
+        }, 2500);
+    }
+})();

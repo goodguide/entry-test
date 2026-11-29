@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>엔트리 실습 평가</title>
+<link rel="stylesheet" href="css/app.css" />
+</head>
+<body class="student">
+<!-- 1. 로그인 -->
+<section id="login" class="screen">
+  <div class="card login-card">
+    <h1>엔트리 블록코딩 실습 평가</h1>
+    <p class="muted">학년, 반, 번호, 이름을 정확히 입력하세요.</p>
+    <div class="row4">
+      <label>학년<input id="in-grade" type="number" min="1" max="3" inputmode="numeric" /></label>
+      <label>반<input id="in-class" type="number" min="1" max="20" inputmode="numeric" /></label>
+      <label>번호<input id="in-num" type="number" min="1" max="50" inputmode="numeric" /></label>
+      <label>이름<input id="in-name" type="text" maxlength="20" /></label>
+    </div>
+    <div class="notice">
+      <b>주의</b>
+      <ul>
+        <li>평가가 시작되면 <b>창을 닫거나, 새로고침하거나, 다른 탭이나 다른 프로그램으로 이동하면</b> 부정행위로 처리되고 다시 들어올 수 없습니다.</li>
+        <li>문제마다 <b>저장 및 제출</b>은 여러 번 할 수 있습니다. 마지막으로 제출한 내용이 채점됩니다.</li>
+      </ul>
+    </div>
+    <button id="btn-start" class="btn primary big">평가 시작</button>
+    <p id="login-msg" class="msg"></p>
+  </div>
+</section>
+
+<!-- 2. 불러오는 중 -->
+<section id="loading" class="screen hidden">
+  <div class="card"><h2>엔트리를 불러오는 중입니다...</h2><div class="bar"><div id="load-bar"></div></div><p class="muted">잠시만 기다려 주세요. 다른 창으로 이동하지 마세요.</p></div>
+</section>
+
+<!-- 3. 문제 풀이 -->
+<section id="exam" class="screen hidden">
+  <header class="exam-head">
+    <div class="who" id="who"></div>
+    <div class="ptitle" id="ptitle"></div>
+    <div class="actions">
+      <span id="save-msg" class="save-msg"></span>
+      <button id="btn-prev" class="btn hidden">◀ 1번 문제</button>
+      <button id="btn-submit" class="btn primary">저장 및 제출</button>
+      <button id="btn-next" class="btn" disabled>다음문제 ▶</button>
+    </div>
+  </header>
+  <div class="pdesc" id="pdesc"></div>
+  <div id="entryContainer"></div>
+</section>
+
+<!-- 4. 부정행위 -->
+<section id="cheat" class="screen hidden">
+  <div class="cheat-box">
+    <div class="cheat-icon">⚠</div>
+    <h1>부정행위입니다.</h1>
+    <p id="cheat-detail">평가 화면을 벗어나 부정행위로 기록되었습니다. 다시 응시할 수 없습니다.<br />선생님께 알려 주세요.</p>
+  </div>
+</section>
+
+<script src="js/common.js"></script>
+<script src="js/student.js"></script>
+</body>
+</html>
