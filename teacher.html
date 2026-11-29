@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>엔트리 실습 평가 - 교사용</title>
-<link rel="stylesheet" href="css/app.css?v=21" />
+<link rel="stylesheet" href="css/app.css?v=22" />
 </head>
 <body class="teacher">
 <section id="pw" class="screen">
@@ -26,7 +26,6 @@
     <label style="flex-direction:row;align-items:center;color:#fff">유형 <select id="f-type"><option value="">전체</option><option value="practice">연습문제</option><option value="A">유형 A</option><option value="B">유형 B</option><option value="C">유형 C</option><option value="none">기본 문제</option></select></label>
     <button id="btn-search" class="btn primary">조회</button>
     <label style="flex-direction:row;align-items:center;color:#fff" title="시험 시작 때 이 반 학생들이 풀 문제">시험 문제 <select id="f-set"><option value="">문제 선택</option><option value="practice">연습문제</option><option value="A">유형 A</option><option value="B">유형 B</option><option value="C">유형 C</option></select></label>
-    <label style="flex-direction:row;align-items:center;color:#fff" title="짝수 번호 학생에게 다른 유형을 줄 때">짝수 번호 <select id="f-set-even"><option value="">같은 문제</option><option value="practice">연습문제</option><option value="A">유형 A</option><option value="B">유형 B</option><option value="C">유형 C</option></select></label>
     <span id="exam-state" class="exam-state"></span>
     <button id="btn-exam-start" class="btn start">시험 시작</button>
     <button id="btn-exam-end" class="btn end">시험 종료</button>
@@ -43,6 +42,8 @@
     <button id="btn-excel" class="btn primary">엑셀로 저장</button>
     <button id="btn-copy" class="btn primary">구글 시트로 복사</button>
   </header>
+  <div class="t-bar">결석 처리 (조회한 반): <select id="ab-num"><option value="">번호</option></select> <input id="ab-name" placeholder="이름" style="width:110px" /> <button id="btn-absent" class="btn">결석</button>
+    <span class="detail">시험 시작: 학생을 선택(홀수번·짝수번 등)하고 시험 문제를 고른 뒤 누르면 선택한 학생만 시작합니다. 아무도 선택하지 않으면 반 전체가 시작됩니다.</span></div>
   <div class="t-summary" id="summary"></div>
   <div id="id-errors" class="id-errors hidden"></div>
   <div class="t-wrap">
@@ -70,6 +71,6 @@
 <div id="hidden-entry" style="position:fixed;left:-6000px;top:0;width:1400px;height:900px;overflow:hidden"></div>
 
 <script src="js/common.js?v=12"></script>
-<script src="js/teacher.js?v=25"></script>
+<script src="js/teacher.js?v=26"></script>
 </body>
 </html>

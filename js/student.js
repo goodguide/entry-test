@@ -132,14 +132,18 @@
 
     /* 서버에 응시 시작 요청: 시험 대기 중이면 기다렸다가 다시 시도 */
     let waitTimer = null;
-    async function tryStart() {
+    async function tryStart(fromPoll) {
         const w = state.who;
         const msg = $('login-msg');
-        msg.textContent = '확인 중...';
+        if (!fromPoll) msg.textContent = '확인 중...';
         let r;
         try {
             r = await EE.rpc('ee_start', { p_grade: w.g, p_class: w.c, p_num: w.n, p_name: w.name });
         } catch (e) {
+            if (fromPoll) {
+                waitTimer = setTimeout(pollWait, 3000);
+                return;
+            }
             msg.textContent = '서버에 연결할 수 없습니다. 선생님께 알려 주세요. (' + e.message + ')';
             $('btn-start').disabled = false;
             return;
@@ -155,6 +159,13 @@
             }
             if (r.ended) {
                 showEnded();
+                return;
+            }
+            if (r.absent) {
+                clearTimeout(waitTimer);
+                show('login');
+                msg.innerHTML = '<b>결석 처리된 학생입니다.</b><br>시험을 보려면 선생님께 알려 주세요.';
+                $('btn-start').disabled = false;
                 return;
             }
             if (r.id_error) {
@@ -192,13 +203,9 @@
         startExamPolling();
     }
 
-    async function pollWait() {
-        try {
-            const st = await EE.rpc('ee_exam_status', { p_grade: state.who.g, p_class: state.who.c });
-            if (st.state === 'running') return tryStart();
-            if (st.state === 'ended') return showEnded();
-        } catch (e) {}
-        waitTimer = setTimeout(pollWait, 3000);
+    /* 시험 대기 중: 선생님이 이 학생(또는 반 전체)의 시험을 시작할 때까지 3초마다 확인 */
+    function pollWait() {
+        tryStart(true);
     }
 
     /* 시험 중: 선생님이 '시험 종료'를 누르면 화면을 잠금 */
@@ -210,11 +217,6 @@
             try {
                 const st = await EE.rpc('ee_exam_status', { p_grade: state.who.g, p_class: state.who.c });
                 if (st.state === 'ended') endExam();
-                else {
-                    // 선생님이 이 학생의 문제 유형을 바꿔서 다시 시작하면 지금 화면을 닫음
-                    const mine = state.who.n % 2 === 0 ? st.set_even : st.set;
-                    if (state.setCode && mine && mine !== state.setCode) endExam();
-                }
             } catch (e) {}
         }, 5000);
     }

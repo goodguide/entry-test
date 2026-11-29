@@ -23,6 +23,7 @@
             $('main').classList.remove('hidden');
             exams = r.exams || [];
             idErrors = r.id_errors || [];
+            assigns = r.assigns || [];
             setSets(r.sets);
             setRows(r.rows);
             startAuto();
@@ -44,6 +45,7 @@
         if (!r.ok) throw new Error(r.error || '목록을 불러오지 못했습니다.');
         exams = r.exams || [];
         idErrors = r.id_errors || [];
+        assigns = r.assigns || [];
         setSets(r.sets);
         setRows(r.rows);
     }
@@ -107,7 +109,7 @@
         } else {
             const st = examState(appliedClass);
             const e = examOf(appliedClass);
-            el.textContent = appliedClass + '반: ' + EXAM_TEXT[st] + (st !== 'waiting' && e && e.set_code ? ' (' + setsText(e.set_code, e.set_even) + ')' : '');
+            el.textContent = appliedClass + '반: ' + EXAM_TEXT[st] + (st !== 'waiting' && e ? (e.set_code ? ' (' + setsText(e.set_code, e.set_even) + ')' : st === 'running' ? ' (선택한 학생만)' : '') : '');
             el.className = 'exam-state ' + st;
         }
         $('btn-exam-start').disabled = !appliedClass;
@@ -125,11 +127,26 @@
             $('f-set').focus();
             return;
         }
-        let even = $('f-set-even').value || null;
-        if (even === set) even = null;
+        // 학생을 골랐으면 그 학생들만, 고르지 않았으면 반 전체
+        const sel = pickedRows().filter(function (x) { return x.class === c && !(x.pseudo && x.astate === 'absent'); });
+        const nums = Array.from(new Set(sel.map(function (x) { return x.num; }))).sort(function (a, b) { return a - b; });
+        if (action === 'start' && nums.length) {
+            if (!confirm(GRADE + '학년 ' + c + '반에서 선택한 학생 ' + nums.length + '명을 [' + EE.setName(set) + ']로 시작할까요?\n번호: ' + nums.join(', ') +
+                '\n\n선택하지 않은 학생은 계속 시험 대기 상태로 남습니다. 결석 학생은 제외됩니다.')) return;
+            try {
+                const r = await EE.rpc('ee_teacher_start_students', { pw: pw, p_grade: GRADE, p_class: c, p_nums: nums, p_set: set });
+                if (!r.ok) throw new Error(r.error || '실패');
+                picked.clear();
+                await refresh();
+                note(nums.length + '명의 시험을 [' + EE.setName(set) + ']로 시작했습니다. 학생 화면에 3초 안에 문제가 열립니다.');
+            } catch (e) {
+                alert('처리하지 못했습니다: ' + e.message + '\n(update_wait.sql을 실행했는지 확인해 주세요)');
+            }
+            return;
+        }
+        const even = null;
         const q = action === 'start'
-            ? GRADE + '학년 ' + c + '반 시험을 시작할까요?\n' +
-              (even ? '홀수 번호: ' + EE.setName(set) + '\n짝수 번호: ' + EE.setName(even) : '문제: ' + EE.setName(set)) +
+            ? GRADE + '학년 ' + c + '반 전체 시험을 [' + EE.setName(set) + ']로 시작할까요?\n(선택한 학생이 없어서 반 전체가 시작됩니다. 일부만 시작하려면 학생을 먼저 선택하세요)' +
               '\n\n대기 중인 학생들의 화면에 문제가 열립니다. 다른 유형으로 응시했던 기록은 그대로 남습니다.'
             : GRADE + '학년 ' + c + '반 시험을 종료할까요?\n제출 여부와 관계없이 모든 학생의 화면이 잠기고, 마지막으로 제출한 답안만 남습니다.';
         if (!confirm(q)) return;
@@ -143,12 +160,27 @@
     }
     $('btn-exam-start').addEventListener('click', function () { examAction('start'); });
     $('btn-exam-end').addEventListener('click', function () { examAction('end'); });
+    let assigns = []; // 시험 대기·결석·골라서 시작한 학생
     let idErrors = []; // 인적사항 오류 (남의 번호나 이름으로 들어오려 한 기록)
     let appliedClass = ''; // '조회'를 눌렀을 때 정한 반
     let appliedType = ''; // '조회'를 눌렀을 때 정한 문제 유형 ('' 전체, 'none' 기본 문제)
+    /* 응시 기록 + 시험 대기·결석 명단을 학년, 반, 번호, 이름 순으로 */
     function setRows(r) {
-        rows = (r || []).filter(function (x) { return x.grade === GRADE; });
+        const real = (r || []).filter(function (x) { return x.grade === GRADE; });
+        const wait = assigns
+            .filter(function (a) { return a.grade === GRADE && (a.state !== 'go' || !a.used_at); })
+            .map(function (a) {
+                return { id: 'w' + a.id, aid: a.id, pseudo: true, astate: a.state, grade: a.grade, class: a.class, num: a.num, name: a.name || '',
+                    set_code: a.state === 'go' ? a.set_code : null, at: a.at };
+            });
+        rows = real.concat(wait).sort(function (a, b) {
+            return a.grade - b.grade || a.class - b.class || a.num - b.num || String(a.name).localeCompare(String(b.name), 'ko') ||
+                (a.pseudo ? 1 : 0) - (b.pseudo ? 1 : 0);
+        });
         render();
+    }
+    function realRows(list) {
+        return list.filter(function (x) { return !x.pseudo; });
     }
     $('btn-search').addEventListener('click', function () {
         appliedClass = $('f-class').value;
@@ -157,7 +189,6 @@
         const e = appliedClass ? examOf(appliedClass) : null;
         const on = e && e.state !== 'waiting' && e.set_code;
         $('f-set').value = on ? e.set_code : '';
-        $('f-set-even').value = on && e.set_even && e.set_even !== e.set_code ? e.set_even : '';
         picked.clear();
         render();
     });
@@ -165,6 +196,7 @@
     function filtered() {
         return rows.filter(function (x) {
             if (appliedClass && String(x.class) !== appliedClass) return false;
+            if (x.pseudo && x.astate !== 'go') return true; // 시험 대기·결석 명단은 항상 보임
             if (appliedType === 'none') return !x.set_code;
             return !appliedType || x.set_code === appliedType;
         });
@@ -194,6 +226,11 @@
     }
 
     function status(x) {
+        if (x.pseudo) {
+            if (x.astate === 'absent') return { t: '결석', c: 'b-absent' };
+            if (x.astate === 'go') return { t: '시작됨(접속 중)', c: 'b-ing' };
+            return { t: '시험 대기', c: 'b-wait' };
+        }
         if (x.locked) return { t: '부정행위', c: 'b-cheat' };
         if (x.retake_at) {
             const last = [x.finished_at, x.p1_submitted_at, x.p2_submitted_at].filter(Boolean).sort().pop();
@@ -239,13 +276,15 @@
         renderExam();
         renderIdErrors();
         const list = filtered();
-        const cnt = { all: list.length, done: 0, cheat: 0, ing: 0 };
+        const cnt = { all: list.length, done: 0, cheat: 0, ing: 0, wait: 0, absent: 0 };
         $('tbody').innerHTML = list
             .map(function (x) {
                 const s = status(x);
                 if (s.c === 'b-done') cnt.done++;
                 if (s.c === 'b-cheat') cnt.cheat++;
                 if (s.c === 'b-ing' || s.c === 'b-p1') cnt.ing++;
+                if (s.c === 'b-wait') cnt.wait++;
+                if (s.c === 'b-absent') cnt.absent++;
                 const sc = scoresOf(x);
                 const lvl = function (n) {
                     const l = sc['l' + n];
@@ -257,6 +296,13 @@
                     '<td>' + x.grade + '</td><td>' + x.class + '</td><td>' + x.num + '</td><td>' + EE.esc(x.name) + '</td>' +
                     '<td>' + (x.set_code === 'practice' ? '<span class="badge b-none">연습문제</span>' : EE.esc(EE.setName(x.set_code))) + '</td>' +
                     '<td><span class="badge ' + s.c + '">' + s.t + '</span>' + (x.locked && x.lock_reason ? '<div class="detail">' + EE.esc(x.lock_reason) + '<br>' + EE.fmtTime(x.locked_at) + '</div>' : '') + '</td>' +
+                    (x.pseudo
+                        ? '<td colspan="7" class="detail">' + (x.astate === 'absent' ? '결석 처리 ' : x.astate === 'go' ? '시험 시작 ' : '평가 시작 누름 ') + EE.fmtTime(x.at) + '</td>' +
+                          '<td>' + (x.astate === 'absent' ? '<button class="btn" data-reallow="' + x.aid + '">다시 응시 허용</button> '
+                              : x.astate === 'waiting' ? '<button class="btn" data-absent="' + x.id + '">결석</button> ' : '') +
+                          '<button class="btn danger" data-adel="' + x.aid + '">명단에서 삭제</button></td></tr>'
+                        : '') +
+                    (x.pseudo ? '' :
                     '<td>' + EE.fmtTime(x.p1_submitted_at) + '</td><td>' + EE.fmtTime(x.p2_submitted_at) + '</td>' +
                     '<td>' + x.p1_count + ' / ' + x.p2_count + '</td>' +
                     '<td class="score">' + sc.s1 + lvl(1) + '</td>' +
@@ -264,7 +310,7 @@
                     '<td class="score">' + sc.total + '</td>' +
                     '<td><button class="btn" data-view="' + x.id + '">보기</button></td>' +
                     '<td>' + (x.locked ? '<button class="btn" data-unlock="' + x.id + '">잠금 해제</button> ' : (x.finished_at || x.p1_submitted_at || x.p2_submitted_at) ? '<button class="btn" data-unlock="' + x.id + '">다시 응시 허용</button> ' : '') + '<button class="btn danger" data-del="' + x.id + '">삭제</button></td>' +
-                    '</tr>'
+                    '</tr>')
                 );
             })
             .join('');
@@ -272,7 +318,7 @@
         $('pick-all').classList.toggle('on', allPicked());
         if (!list.length) $('tbody').innerHTML = '<tr><td colspan="15" style="padding:30px;color:#888">아직 응시한 학생이 없습니다.</td></tr>';
         $('summary').textContent =
-            '표시된 학생 ' + cnt.all + '명 · 제출 완료 ' + cnt.done + '명 · 응시 중/일부 제출 ' + cnt.ing + '명 · 부정행위 ' + cnt.cheat + '명 · 마지막 새로고침 ' + EE.fmtTime(new Date());
+            '표시된 학생 ' + cnt.all + '명 · 시험 대기 ' + cnt.wait + '명 · 결석 ' + cnt.absent + '명 · 제출 완료 ' + cnt.done + '명 · 응시 중/일부 제출 ' + cnt.ing + '명 · 부정행위 ' + cnt.cheat + '명 · 마지막 새로고침 ' + EE.fmtTime(new Date());
     }
 
     $('pick-all').addEventListener('click', function () {
@@ -284,7 +330,7 @@
     $('tbody').addEventListener('click', function (e) {
         const cell = e.target.closest('td[data-pick]');
         if (!cell) return;
-        const id = Number(cell.dataset.pick);
+        const id = /^\d+$/.test(cell.dataset.pick) ? Number(cell.dataset.pick) : cell.dataset.pick;
         if (picked.has(id)) picked.delete(id);
         else picked.add(id);
         render();
@@ -292,6 +338,21 @@
     $('tbody').addEventListener('click', async function (e) {
         const b = e.target.closest('button');
         if (!b) return;
+        if (b.dataset.reallow || b.dataset.adel) {
+            const a = rows.find(function (r) { return r.aid === Number(b.dataset.reallow || b.dataset.adel); });
+            if (!a) return;
+            const who = a.class + '반 ' + a.num + '번 ' + a.name;
+            if (b.dataset.reallow && !confirm(who + ' 학생의 결석을 풀고 다시 응시할 수 있게 할까요?\n학생이 로그인하면 시험 대기 명단에 오르고, 선생님이 시험 시작을 누르면 시험을 봅니다.')) return;
+            if (b.dataset.adel && !confirm(who + ' 학생을 대기·결석 명단에서 지울까요?')) return;
+            await EE.rpc('ee_teacher_assign', { pw: pw, p_id: a.aid, p_action: b.dataset.reallow ? 'reallow' : 'delete' });
+            return refreshQuiet();
+        }
+        if (b.dataset.absent) {
+            const a = rows.find(function (r) { return r.id === b.dataset.absent; });
+            if (!a || !confirm(a.class + '반 ' + a.num + '번 ' + a.name + ' 학생을 결석으로 처리할까요?')) return;
+            await EE.rpc('ee_teacher_absent', { pw: pw, p_grade: a.grade, p_class: a.class, p_num: a.num, p_name: a.name });
+            return refreshQuiet();
+        }
         const id = Number(b.dataset.view || b.dataset.unlock || b.dataset.del);
         const x = rows.find(function (r) { return r.id === id; });
         if (!x) return;
@@ -425,7 +486,7 @@
     }
 
     $('btn-answer').addEventListener('click', function () {
-        const sel = pickedRows();
+        const sel = realRows(pickedRows());
         if (sel.length > 1) {
             alert('답안확인은 한 학생씩 할 수 있습니다. 한 학생만 선택하세요. (지금 ' + sel.length + '명 선택됨)');
             return;
@@ -491,6 +552,32 @@
         if (tr) tr.scrollIntoView({ block: 'center' });
     });
 
+    /* ---------- 결석 처리: 교사가 번호와 이름을 입력 ---------- */
+    for (let i = 1; i <= 27; i++) $('ab-num').insertAdjacentHTML('beforeend', '<option value="' + i + '">' + i + '번</option>');
+    $('btn-absent').addEventListener('click', async function () {
+        if (!appliedClass) {
+            alert('먼저 반을 고르고 조회를 누르세요.');
+            return;
+        }
+        const c = Number(appliedClass);
+        const n = Number($('ab-num').value);
+        const name = $('ab-name').value.trim();
+        if (!n) {
+            alert('결석한 학생의 번호를 고르세요.');
+            return;
+        }
+        if (!confirm(GRADE + '학년 ' + c + '반 ' + n + '번 ' + (name || '(이름 없음)') + ' 학생을 결석으로 처리할까요?\n나중에 "다시 응시 허용"을 누르면 시험을 볼 수 있습니다.')) return;
+        try {
+            const r = await EE.rpc('ee_teacher_absent', { pw: pw, p_grade: GRADE, p_class: c, p_num: n, p_name: name });
+            if (!r.ok) throw new Error('실패');
+            $('ab-name').value = '';
+            await refreshQuiet();
+            note(c + '반 ' + n + '번 ' + name + ' 학생을 결석으로 처리했습니다.');
+        } catch (e) {
+            alert('처리하지 못했습니다: ' + e.message + '\n(update_wait.sql을 실행했는지 확인해 주세요)');
+        }
+    });
+
     /* ---------- 홀수번 / 짝수번 선택 (지금 조회한 목록에서) ---------- */
     function pickParity(odd) {
         picked.clear();
@@ -502,7 +589,7 @@
 
     /* ---------- 선택한 학생 부정행위 처리 (총점 2점) ---------- */
     $('btn-cheat').addEventListener('click', async function () {
-        const sel = pickedRows();
+        const sel = realRows(pickedRows());
         if (!sel.length) {
             alert('부정행위로 처리할 학생을 표 맨 왼쪽 "선택" 칸에서 체크하세요.');
             return;
@@ -537,7 +624,9 @@
         let fail = 0;
         for (let i = 0; i < sel.length; i++) {
             try {
-                const r = await EE.rpc('ee_teacher_delete', { pw: pw, p_id: sel[i].id });
+                const r = sel[i].pseudo
+                    ? await EE.rpc('ee_teacher_assign', { pw: pw, p_id: sel[i].aid, p_action: 'delete' })
+                    : await EE.rpc('ee_teacher_delete', { pw: pw, p_id: sel[i].id });
                 if (!r.ok) fail++;
                 else picked.delete(sel[i].id);
             } catch (e) {
@@ -552,7 +641,7 @@
 
     /* ---------- 채점 ---------- */
     $('btn-grade').addEventListener('click', async function () {
-        if (!pickedRows().length) {
+        if (!realRows(pickedRows()).length) {
             alert('채점할 학생을 선택하세요. 맨 위 "전체" 칸을 누르면 전체 학생, 학생 줄의 선택 칸을 누르면 그 학생만 채점합니다.');
             return;
         }
@@ -562,7 +651,7 @@
         try {
             await loadGrader();
             await refresh();
-            const targets = pickedRows();
+            const targets = realRows(pickedRows());
             if (!targets.length) throw new Error('채점할 학생을 선택하세요. (맨 위 칸: 전체선택, 학생 칸: 한 명 선택)');
             const items = targets.map(function (x) {
                 const g = grader(x);
