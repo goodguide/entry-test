@@ -24,6 +24,7 @@
             exams = r.exams || [];
             idErrors = r.id_errors || [];
             assigns = r.assigns || [];
+            roster = r.roster || [];
             setSets(r.sets);
             setRows(r.rows);
             startAuto();
@@ -46,6 +47,7 @@
         exams = r.exams || [];
         idErrors = r.id_errors || [];
         assigns = r.assigns || [];
+        roster = r.roster || [];
         setSets(r.sets);
         setRows(r.rows);
     }
@@ -104,7 +106,7 @@
     function renderExam() {
         const el = $('exam-state');
         if (!appliedClass) {
-            el.textContent = '반을 고르고 조회하면 시험을 시작/종료할 수 있습니다';
+            el.textContent = '';
             el.className = 'exam-state';
         } else {
             const st = examState(appliedClass);
@@ -123,35 +125,23 @@
         const c = Number(appliedClass);
         const set = $('f-set').value;
         if (action === 'start' && !set) {
-            alert('시험 시작 전에 "문제" 목록에서 연습문제 또는 유형 A, B, C 중 하나를 고르세요.');
+            alert('홀수출제 목록에서 홀수 번호 학생이 풀 문제 유형을 고르세요.');
             $('f-set').focus();
             return;
         }
-        // 학생을 골랐으면 그 학생들만, 고르지 않았으면 반 전체
-        const sel = pickedRows().filter(function (x) { return x.class === c && !(x.pseudo && x.astate === 'absent'); });
-        const nums = Array.from(new Set(sel.map(function (x) { return x.num; }))).sort(function (a, b) { return a - b; });
-        if (action === 'start' && nums.length) {
-            if (!confirm(GRADE + '학년 ' + c + '반에서 선택한 학생 ' + nums.length + '명을 [' + EE.setName(set) + ']로 시작할까요?\n번호: ' + nums.join(', ') +
-                '\n\n선택하지 않은 학생은 계속 시험 대기 상태로 남습니다. 결석 학생은 제외됩니다.')) return;
-            try {
-                const r = await EE.rpc('ee_teacher_start_students', { pw: pw, p_grade: GRADE, p_class: c, p_nums: nums, p_set: set });
-                if (!r.ok) throw new Error(r.error || '실패');
-                picked.clear();
-                await refresh();
-                note(nums.length + '명의 시험을 [' + EE.setName(set) + ']로 시작했습니다. 학생 화면에 3초 안에 문제가 열립니다.');
-            } catch (e) {
-                alert('처리하지 못했습니다: ' + e.message + '\n(update_wait.sql을 실행했는지 확인해 주세요)');
-            }
+        const even = $('f-set-even').value;
+        if (action === 'start' && !even) {
+            alert('짝수출제 목록에서 짝수 번호 학생이 풀 문제 유형을 고르세요. (홀수와 같아도 됩니다)');
+            $('f-set-even').focus();
             return;
         }
-        const even = null;
         const q = action === 'start'
-            ? GRADE + '학년 ' + c + '반 전체 시험을 [' + EE.setName(set) + ']로 시작할까요?\n(선택한 학생이 없어서 반 전체가 시작됩니다. 일부만 시작하려면 학생을 먼저 선택하세요)' +
+            ? GRADE + '학년 ' + c + '반 전체 시험을 한꺼번에 시작할까요?\n홀수 번호: ' + EE.setName(set) + '\n짝수 번호: ' + EE.setName(even) +
               '\n\n대기 중인 학생들의 화면에 문제가 열립니다. 다른 유형으로 응시했던 기록은 그대로 남습니다.'
             : GRADE + '학년 ' + c + '반 시험을 종료할까요?\n제출 여부와 관계없이 모든 학생의 화면이 잠기고, 마지막으로 제출한 답안만 남습니다.';
         if (!confirm(q)) return;
         try {
-            const r = await EE.rpc('ee_teacher_exam', { pw: pw, p_grade: GRADE, p_class: c, p_action: action, p_set: action === 'start' ? set : null, p_set_even: action === 'start' ? even : null });
+            const r = await EE.rpc('ee_teacher_exam', { pw: pw, p_grade: GRADE, p_class: c, p_action: action, p_set: action === 'start' ? set : null, p_set_even: action === 'start' && even !== set ? even : null });
             if (!r.ok) throw new Error(r.error || '실패');
             await refresh();
         } catch (e) {
@@ -160,6 +150,7 @@
     }
     $('btn-exam-start').addEventListener('click', function () { examAction('start'); });
     $('btn-exam-end').addEventListener('click', function () { examAction('end'); });
+    let roster = []; // 선생님이 입력한 반별 명렬
     let assigns = []; // 시험 대기·결석·골라서 시작한 학생
     let idErrors = []; // 인적사항 오류 (남의 번호나 이름으로 들어오려 한 기록)
     let appliedClass = ''; // '조회'를 눌렀을 때 정한 반
@@ -173,7 +164,15 @@
                 return { id: 'w' + a.id, aid: a.id, pseudo: true, astate: a.state, grade: a.grade, class: a.class, num: a.num, name: a.name || '',
                     set_code: a.state === 'go' ? a.set_code : null, at: a.at };
             });
-        rows = real.concat(wait).sort(function (a, b) {
+        // 명렬에는 있지만 아직 들어오지 않은 학생
+        const has = {};
+        real.concat(wait).forEach(function (x) { has[x.class + '-' + x.num] = 1; });
+        const absentRoster = roster
+            .filter(function (r) { return r.grade === GRADE && !has[r.class + '-' + r.num]; })
+            .map(function (r) {
+                return { id: 'r' + r.class + '-' + r.num, pseudo: true, astate: 'none', grade: r.grade, class: r.class, num: r.num, name: r.name, set_code: null };
+            });
+        rows = real.concat(wait, absentRoster).sort(function (a, b) {
             return a.grade - b.grade || a.class - b.class || a.num - b.num || String(a.name).localeCompare(String(b.name), 'ko') ||
                 (a.pseudo ? 1 : 0) - (b.pseudo ? 1 : 0);
         });
@@ -189,6 +188,7 @@
         const e = appliedClass ? examOf(appliedClass) : null;
         const on = e && e.state !== 'waiting' && e.set_code;
         $('f-set').value = on ? e.set_code : '';
+        $('f-set-even').value = on ? e.set_even || e.set_code : '';
         picked.clear();
         render();
     });
@@ -229,6 +229,7 @@
         if (x.pseudo) {
             if (x.astate === 'absent') return { t: '결석', c: 'b-absent' };
             if (x.astate === 'go') return { t: '시작됨(접속 중)', c: 'b-ing' };
+            if (x.astate === 'none') return { t: '미접속', c: 'b-none' };
             return { t: '시험 대기', c: 'b-wait' };
         }
         if (x.locked) return { t: '부정행위', c: 'b-cheat' };
@@ -297,10 +298,10 @@
                     '<td>' + (x.pseudo && !x.set_code ? '-' : x.set_code === 'practice' ? '<span class="badge b-none">연습문제</span>' : EE.esc(EE.setName(x.set_code))) + '</td>' +
                     '<td><span class="badge ' + s.c + '">' + s.t + '</span>' + (x.locked && x.lock_reason ? '<div class="detail">' + EE.esc(x.lock_reason) + '<br>' + EE.fmtTime(x.locked_at) + '</div>' : '') + '</td>' +
                     (x.pseudo
-                        ? '<td colspan="7" class="detail">' + (x.astate === 'absent' ? '결석 처리 ' : x.astate === 'go' ? '시험 시작 ' : '평가 시작 누름 ') + EE.fmtTime(x.at) + '</td>' +
+                        ? '<td colspan="7" class="detail">' + (x.astate === 'none' ? '명렬에 등록됨 (아직 평가 시작을 누르지 않음)' : (x.astate === 'absent' ? '결석 처리 ' : x.astate === 'go' ? '시험 시작 ' : '평가 시작 누름 ') + EE.fmtTime(x.at)) + '</td>' +
                           '<td>' + (x.astate === 'absent' ? '<button class="btn" data-reallow="' + x.aid + '">다시 응시 허용</button> '
-                              : x.astate === 'waiting' ? '<button class="btn" data-absent="' + x.id + '">결석</button> ' : '') +
-                          '<button class="btn danger" data-adel="' + x.aid + '">명단에서 삭제</button></td></tr>'
+                              : x.astate === 'waiting' || x.astate === 'none' ? '<button class="btn" data-absent="' + x.id + '">결석</button> ' : '') +
+                          (x.aid ? '<button class="btn danger" data-adel="' + x.aid + '">명단에서 삭제</button>' : '') + '</td></tr>'
                         : '') +
                     (x.pseudo ? '' :
                     '<td>' + EE.fmtTime(x.p1_submitted_at) + '</td><td>' + EE.fmtTime(x.p2_submitted_at) + '</td>' +
@@ -485,26 +486,14 @@
         return h;
     }
 
-    $('btn-answer').addEventListener('click', function () {
-        const sel = realRows(pickedRows());
-        if (sel.length > 1) {
-            alert('답안확인은 한 학생씩 할 수 있습니다. 한 학생만 선택하세요. (지금 ' + sel.length + '명 선택됨)');
-            return;
-        }
-        const x = sel[0];
-        if (!x) {
-            alert('표 맨 왼쪽 "선택" 칸에서 답안을 확인할 학생 한 명을 체크하세요.');
-            return;
-        }
-        openAnswer(x);
-    });
     let answerBusy = false;
     async function openAnswer(x) {
         if (answerBusy) return;
         answerBusy = true;
-        const btn = $('btn-answer');
-        btn.disabled = true;
-        btn.textContent = '불러오는 중...';
+        const btn = { disabled: false, textContent: '' };
+        document.body.classList.remove('print-key');
+        $('a-print').classList.add('hidden');
+        $('a-tools').innerHTML = '';
         try {
             const g = await loadGrader();
             if (!g.answerProject) throw new Error('정답 블록을 불러오지 못했습니다.');
@@ -547,45 +536,131 @@
     }
     $('a-list').addEventListener('click', function () {
         $('answer').classList.add('hidden');
+        document.body.classList.remove('print-key');
         render();
         const tr = document.querySelector('tr.picked');
         if (tr) tr.scrollIntoView({ block: 'center' });
     });
 
-    /* ---------- 결석 처리: 교사가 번호와 이름을 입력 ---------- */
-    for (let i = 1; i <= 27; i++) $('ab-num').insertAdjacentHTML('beforeend', '<option value="' + i + '">' + i + '번</option>');
+    /* ---------- 결석처리: 선택한 학생은 응시할 수 없음 ('다시 응시 허용'으로 풀기) ---------- */
     $('btn-absent').addEventListener('click', async function () {
+        const sel = pickedRows();
+        const seen = {};
+        const list = sel.filter(function (x) {
+            const k = x.class + '-' + x.num;
+            if (seen[k]) return false;
+            seen[k] = 1;
+            return !(x.pseudo && x.astate === 'absent');
+        });
+        if (!list.length) {
+            alert('결석한 학생을 표 맨 왼쪽 "선택" 칸에서 체크하세요.');
+            return;
+        }
+        if (!confirm('선택한 학생 ' + list.length + '명을 결석 처리할까요?\n\n' + list.slice(0, 10).map(function (x) { return x.class + '반 ' + x.num + '번 ' + x.name; }).join('\n') +
+            (list.length > 10 ? '\n... 외 ' + (list.length - 10) + '명' : '') + '\n\n결석 처리된 학생은 응시할 수 없습니다. 나중에 "다시 응시 허용"을 누르면 시험을 볼 수 있습니다.')) return;
+        for (let i = 0; i < list.length; i++) {
+            try {
+                await EE.rpc('ee_teacher_absent', { pw: pw, p_grade: list[i].grade, p_class: list[i].class, p_num: list[i].num, p_name: list[i].name });
+            } catch (e) {}
+        }
+        picked.clear();
+        await refreshQuiet();
+        note(list.length + '명을 결석 처리했습니다.');
+    });
+
+    /* ---------- 학생 입력: 번호와 이름 일괄 등록 (메모장에서 붙여 넣기) ---------- */
+    function parseRoster(text) {
+        const items = [], bad = [];
+        text.split(/\r?\n/).forEach(function (line) {
+            const t = line.trim();
+            if (!t) return;
+            const m = t.match(/^(\d{1,2})\s*(?:번)?[\s,.\t:;-]*([가-힣]{2,10})\s*$/) || t.match(/^([가-힣]{2,10})[\s,\t]+(\d{1,2})\s*번?$/);
+            if (!m) return bad.push(t);
+            const num = /^\d/.test(m[1]) ? Number(m[1]) : Number(m[2]);
+            const name = /^\d/.test(m[1]) ? m[2] : m[1];
+            if (num < 1 || num > 40) return bad.push(t);
+            items.push({ num: num, name: name });
+        });
+        return { items: items, bad: bad };
+    }
+    $('btn-roster').addEventListener('click', function () {
         if (!appliedClass) {
-            alert('먼저 반을 고르고 조회를 누르세요.');
+            alert('먼저 반을 고르고 조회를 누른 뒤 "학생 입력"을 누르세요.');
             return;
         }
-        const c = Number(appliedClass);
-        const n = Number($('ab-num').value);
-        const name = $('ab-name').value.trim();
-        if (!n) {
-            alert('결석한 학생의 번호를 고르세요.');
+        $('r-title').textContent = GRADE + '학년 ' + appliedClass + '반 학생 입력';
+        $('r-text').value = roster.filter(function (r) { return r.grade === GRADE && String(r.class) === appliedClass; })
+            .map(function (r) { return r.num + ' ' + r.name; }).join('\n');
+        $('r-msg').textContent = '';
+        $('roster').classList.remove('hidden');
+        $('r-text').focus();
+    });
+    $('r-cancel').addEventListener('click', function () { $('roster').classList.add('hidden'); });
+    $('r-save').addEventListener('click', async function () {
+        const p = parseRoster($('r-text').value);
+        if (p.bad.length) {
+            $('r-msg').textContent = '이 줄을 읽지 못했습니다: ' + p.bad.slice(0, 3).join(' / ') + ' (한 줄에 "번호 이름"으로 써 주세요)';
             return;
         }
-        if (!confirm(GRADE + '학년 ' + c + '반 ' + n + '번 ' + (name || '(이름 없음)') + ' 학생을 결석으로 처리할까요?\n나중에 "다시 응시 허용"을 누르면 시험을 볼 수 있습니다.')) return;
+        const nums = p.items.map(function (x) { return x.num; });
+        const dup = nums.filter(function (n, i) { return nums.indexOf(n) !== i; });
+        if (dup.length) {
+            $('r-msg').textContent = '번호가 두 번 들어 있습니다: ' + Array.from(new Set(dup)).join(', ') + '번';
+            return;
+        }
+        if (!p.items.length && !confirm('명렬을 비울까요? 비우면 이 반은 번호·이름을 명렬과 비교하지 않습니다.')) return;
         try {
-            const r = await EE.rpc('ee_teacher_absent', { pw: pw, p_grade: GRADE, p_class: c, p_num: n, p_name: name });
+            const r = await EE.rpc('ee_teacher_roster', { pw: pw, p_grade: GRADE, p_class: Number(appliedClass), p_items: p.items });
             if (!r.ok) throw new Error('실패');
-            $('ab-name').value = '';
+            $('roster').classList.add('hidden');
             await refreshQuiet();
-            note(c + '반 ' + n + '번 ' + name + ' 학생을 결석으로 처리했습니다.');
+            note(appliedClass + '반 학생 ' + r.count + '명을 등록했습니다.');
         } catch (e) {
-            alert('처리하지 못했습니다: ' + e.message + '\n(update_wait.sql을 실행했는지 확인해 주세요)');
+            $('r-msg').textContent = '등록하지 못했습니다: ' + e.message + ' (update_roster.sql을 실행했는지 확인해 주세요)';
         }
     });
 
-    /* ---------- 홀수번 / 짝수번 선택 (지금 조회한 목록에서) ---------- */
-    function pickParity(odd) {
-        picked.clear();
-        filtered().forEach(function (x) { if ((x.num % 2 === 1) === odd) picked.add(x.id); });
-        render();
+    /* ---------- 정답확인: 유형별 정답 코드 (인쇄 가능) ---------- */
+    $('btn-key').addEventListener('click', function () {
+        openKey($('f-set').value || $('f-type').value || 'A');
+    });
+    $('a-print').addEventListener('click', function () { window.print(); });
+    let keyBusy = false;
+    async function openKey(code) {
+        if (keyBusy) return;
+        if (!EE.SETS[code]) code = 'A';
+        keyBusy = true;
+        document.body.classList.add('print-key');
+        $('a-title').textContent = '정답확인 · ' + EE.setName(code);
+        $('a-tools').innerHTML = '<label style="flex-direction:row;align-items:center;gap:6px;margin-right:8px">유형 <select id="key-set">' +
+            EE.SET_ORDER.map(function (k) { return '<option value="' + k + '"' + (k === code ? ' selected' : '') + '>' + EE.setName(k) + '</option>'; }).join('') + '</select></label>';
+        $('key-set').onchange = function () { openKey(this.value); };
+        $('a-print').classList.remove('hidden');
+        $('a-body').innerHTML = '<p style="padding:20px;font-size:18px">정답 블록 그림을 만드는 중입니다... (처음에는 10~20초 걸립니다)</p>';
+        $('answer').classList.remove('hidden');
+        try {
+            const g = await loadGrader();
+            await ensureHiddenEntry();
+            if (entryHost !== 'hidden') {
+                Entry.changeContainer($('hidden-entry'));
+                entryHost = 'hidden';
+            }
+            const ans = await renderProject(g.answerProject(code));
+            const answers = g.answersFor(code);
+            const probs = EE.setProblems(EE.SETS[code]);
+            let h = '<h2 style="margin:4px 0 0">' + GRADE + '학년 엔트리 실습 평가 정답 · ' + EE.setName(code) + '</h2>';
+            [1, 2].forEach(function (n) {
+                h += '<div class="key-sec"><div class="ans-ptitle">' + EE.esc(probs[n].title) + '</div>' +
+                    '<div class="prob">' + probs[n].html + '</div>' +
+                    imgsHtml(ans[n], '') +
+                    '<pre class="answer" style="white-space:pre-wrap;font-size:13px">' + EE.esc(answers[n] || '') + '</pre></div>';
+            });
+            $('a-body').innerHTML = h;
+        } catch (e) {
+            $('a-body').innerHTML = '<p style="padding:20px;color:#c62828">정답을 불러오지 못했습니다: ' + EE.esc(e.message) + '</p>';
+        }
+        keyBusy = false;
     }
-    $('btn-odd').addEventListener('click', function () { pickParity(true); });
-    $('btn-even').addEventListener('click', function () { pickParity(false); });
 
     /* ---------- 선택한 학생 부정행위 처리 (총점 2점) ---------- */
     $('btn-cheat').addEventListener('click', async function () {

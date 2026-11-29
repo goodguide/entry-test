@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>엔트리 실습 평가 - 교사용</title>
-<link rel="stylesheet" href="css/app.css?v=22" />
+<link rel="stylesheet" href="css/app.css?v=23" />
 </head>
 <body class="teacher">
 <section id="pw" class="screen">
@@ -25,7 +25,9 @@
     <label style="flex-direction:row;align-items:center;color:#fff">반 <select id="f-class"><option value="">전체</option><option value="1">1반</option><option value="2">2반</option><option value="3">3반</option><option value="4">4반</option><option value="5">5반</option><option value="6">6반</option></select></label>
     <label style="flex-direction:row;align-items:center;color:#fff">유형 <select id="f-type"><option value="">전체</option><option value="practice">연습문제</option><option value="A">유형 A</option><option value="B">유형 B</option><option value="C">유형 C</option><option value="none">기본 문제</option></select></label>
     <button id="btn-search" class="btn primary">조회</button>
-    <label style="flex-direction:row;align-items:center;color:#fff" title="시험 시작 때 이 반 학생들이 풀 문제">시험 문제 <select id="f-set"><option value="">문제 선택</option><option value="practice">연습문제</option><option value="A">유형 A</option><option value="B">유형 B</option><option value="C">유형 C</option></select></label>
+    <button id="btn-roster" class="btn">학생 입력</button>
+    <label style="flex-direction:row;align-items:center;color:#fff" title="홀수 번호 학생이 풀 문제">홀수출제 <select id="f-set"><option value="">유형 선택</option><option value="practice">연습문제</option><option value="A">유형 A</option><option value="B">유형 B</option><option value="C">유형 C</option></select></label>
+    <label style="flex-direction:row;align-items:center;color:#fff" title="짝수 번호 학생이 풀 문제">짝수출제 <select id="f-set-even"><option value="">유형 선택</option><option value="practice">연습문제</option><option value="A">유형 A</option><option value="B">유형 B</option><option value="C">유형 C</option></select></label>
     <span id="exam-state" class="exam-state"></span>
     <button id="btn-exam-start" class="btn start">시험 시작</button>
     <button id="btn-exam-end" class="btn end">시험 종료</button>
@@ -33,17 +35,14 @@
     <label style="flex-direction:row;align-items:center;color:#fff;font-weight:normal"><input id="auto" type="checkbox" checked style="width:18px;height:18px" /> 15초마다 자동 새로고침</label>
     <span class="grow"></span>
     <button id="btn-preview" class="btn">문제 미리보기</button>
-    <button id="btn-odd" class="btn">홀수번</button>
-    <button id="btn-even" class="btn">짝수번</button>
-    <button id="btn-answer" class="btn">답안확인</button>
+    <button id="btn-key" class="btn">정답확인</button>
     <button id="btn-grade" class="btn primary">채점</button>
+    <button id="btn-absent" class="btn">결석처리</button>
     <button id="btn-cheat" class="btn danger">부정행위 처리</button>
     <button id="btn-delete" class="btn danger">삭제</button>
     <button id="btn-excel" class="btn primary">엑셀로 저장</button>
     <button id="btn-copy" class="btn primary">구글 시트로 복사</button>
   </header>
-  <div class="t-bar">결석 처리 (조회한 반): <select id="ab-num"><option value="">번호</option></select> <input id="ab-name" placeholder="이름" style="width:110px" /> <button id="btn-absent" class="btn">결석</button>
-    <span class="detail">시험 시작: 학생을 선택(홀수번·짝수번 등)하고 시험 문제를 고른 뒤 누르면 선택한 학생만 시작합니다. 아무도 선택하지 않으면 반 전체가 시작됩니다.</span></div>
   <div class="t-summary" id="summary"></div>
   <div id="id-errors" class="id-errors hidden"></div>
   <div class="t-wrap">
@@ -63,14 +62,24 @@
 <div id="answer" class="hidden" style="position:fixed;inset:0;background:#f4f6f9;z-index:1500;display:flex;flex-direction:column">
   <div class="exam-head">
     <div class="ptitle" id="a-title">답안확인</div>
-    <div class="actions"><button id="a-list" class="btn">◀ 목록으로</button></div>
+    <div class="actions"><span id="a-tools"></span><button id="a-print" class="btn hidden">인쇄</button> <button id="a-list" class="btn">◀ 목록으로</button></div>
   </div>
   <div id="a-body" class="ans-wrap"></div>
+</div>
+<!-- 학생 입력 (명렬 일괄 등록) -->
+<div id="roster" class="modal-bg hidden" style="z-index:3000">
+  <div class="modal" style="width:min(520px,92vw);padding:18px 22px;text-align:left">
+    <h2 id="r-title" style="margin-top:0">학생 입력</h2>
+    <p class="detail">메모장에서 번호와 이름을 복사해 붙여 넣으세요. 한 줄에 한 명씩, 번호와 이름 사이는 띄어쓰기·탭·쉼표 모두 됩니다. (예: <b>1 홍길동</b>)<br>등록하면 이 반 학생은 명렬과 같은 번호·이름으로만 들어올 수 있습니다.</p>
+    <textarea id="r-text" rows="14" style="width:100%;font-size:15px" placeholder="1 홍길동&#10;2 김철수&#10;3 이영희"></textarea>
+    <p id="r-msg" class="msg"></p>
+    <div style="text-align:right"><button id="r-cancel" class="btn">취소</button> <button id="r-save" class="btn primary">등록</button></div>
+  </div>
 </div>
 <!-- 블록 그림을 만들 때만 쓰는 숨은 엔트리 화면 -->
 <div id="hidden-entry" style="position:fixed;left:-6000px;top:0;width:1400px;height:900px;overflow:hidden"></div>
 
 <script src="js/common.js?v=12"></script>
-<script src="js/teacher.js?v=27"></script>
+<script src="js/teacher.js?v=28"></script>
 </body>
 </html>

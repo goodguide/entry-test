@@ -119,3 +119,13 @@ tr.picked td { background: #fff8d6; }
 .b-absent { background: #eceff1; color: #455a64; }
 .t-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 12px; padding: 6px 10px; background: #fff; border: 1px solid #dde3ea; border-radius: 8px; font-size: 14px; }
 .t-bar select, .t-bar input { padding: 4px 6px; font-size: 14px; }
+.key-sec { background: #fff; border: 1px solid #dde3ea; border-radius: 10px; padding: 14px 18px; margin: 12px 0; }
+.key-sec .prob { font-size: 14px; background: #f7f9fc; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; }
+@media print {
+  body.print-key #main, body.print-key #roster, body.print-key #a-tools, body.print-key #a-print, body.print-key #a-list { display: none !important; }
+  body.print-key #answer { position: static !important; display: block !important; background: #fff !important; }
+  body.print-key #answer .exam-head { background: #fff !important; color: #000 !important; }
+  body.print-key #answer .ptitle { color: #000 !important; }
+  body.print-key .key-sec { break-inside: avoid; border-color: #999; }
+  body.print-key .ans-wrap { overflow: visible !important; }
+}
