@@ -87,10 +87,10 @@ select { background: #fff; }
 
 .ans-wrap { flex: 1; overflow: auto; padding: 14px 18px; }
 .ans-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 22px; }
-.ans-card { background: #fff; border: 1px solid #dde3ea; border-radius: 10px; padding: 12px 14px; }
+.ans-card { overflow-x: auto; background: #fff; border: 1px solid #dde3ea; border-radius: 10px; padding: 12px 14px; }
 .ans-card.correct { border: 2px solid #8bc34a; background: #fbfff5; }
 .ans-card h3 { margin: 0 0 8px; font-size: 18px; }
-.ans-card .blk { display: block; max-width: 100%; height: auto; margin: 6px 0 10px; }
+.ans-card .blk { display: block; max-width: none; height: auto; margin: 6px 0 10px; }
 .ans-card .loose { border-top: 1px dashed #ccd; margin-top: 8px; padding-top: 6px; }
 .ans-card .loose img { max-width: 48%; height: auto; margin: 4px 6px 4px 0; vertical-align: top; }
 .ans-ptitle { font-size: 20px; font-weight: bold; margin: 4px 0 8px; color: #1f5fbf; }
