@@ -253,9 +253,11 @@
         const list = idErrors.filter(function (e) { return e.grade === GRADE && (!appliedClass || String(e.class) === appliedClass); });
         box.classList.toggle('hidden', !list.length);
         if (!list.length) return (box.innerHTML = '');
-        box.innerHTML = '<b>⚠ 인적사항 오류 ' + list.length + '건</b> <span class="detail">학생이 이미 다른 학생이 쓴 번호나 이름으로 들어오려 했습니다. 들어오지 못하게 막았습니다.</span>' +
+        box.innerHTML = '<b>⚠ 인적사항 오류 ' + list.length + '건</b> <span class="detail">명렬과 다르거나 이미 다른 학생이 쓴 번호·이름으로 들어오려 했습니다. 들어오지 못하게 막았습니다.</span>' +
             '<ul>' + list.map(function (e) {
-                const why = e.kind === 'num'
+                const why = e.kind === 'roster'
+                    ? (e.other ? '명렬에는 ' + e.num + '번이 <b>' + EE.esc(e.other) + '</b>' : '명렬에 없는 번호')
+                    : e.kind === 'num'
                     ? e.num + '번은 이미 <b>' + EE.esc(e.other) + '</b> 학생이 응시함'
                     : '<b>' + EE.esc(e.name) + '</b> 이름은 이미 ' + EE.esc(e.other) + '번으로 응시함';
                 return '<li>' + EE.fmtTime(e.at) + ' · ' + e.class + '반 ' + e.num + '번 <b>' + EE.esc(e.name) + '</b> 입력 → ' + why +
