@@ -23,9 +23,9 @@ EE.rpc = async function (fn, args) {
 };
 
 /* 창을 닫는 순간에도 전송되도록 text/plain 비컨 사용 */
-EE.cheatBeacon = function (token, reason) {
+EE.cheatBeacon = function (token, reason, kind) {
     const url = EE.SUPABASE_URL + '/rest/v1/rpc/ee_cheat?apikey=' + EE.SUPABASE_KEY;
-    const body = JSON.stringify({ token: token, reason: reason });
+    const body = JSON.stringify({ token: token, reason: reason, kind: kind || 'leave' });
     try {
         if (navigator.sendBeacon && navigator.sendBeacon(url, new Blob([body], { type: 'text/plain' })))
             return;

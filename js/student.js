@@ -12,11 +12,17 @@
 
     /* ---------- 부정행위 감지 ---------- */
     let blurTimer = null;
-    function cheat(reason) {
+    let unloading = false; // 창 닫기/새로고침 중
+    function hasSubmitted() {
+        return !!(state.submitted[1] || state.submitted[2]);
+    }
+    function cheat(reason, kind) {
         if (!state.armed || state.cheated || state.finished) return;
-        state.cheated = true;
         state.armed = false;
-        EE.cheatBeacon(state.token, reason);
+        // 답안을 이미 제출한 학생이 창을 닫는 것은 부정행위가 아님 (서버에서도 같은 규칙)
+        EE.cheatBeacon(state.token, reason, kind);
+        if (kind === 'close' && hasSubmitted()) return;
+        state.cheated = true;
         try {
             if (window.Entry && Entry.engine) Entry.engine.toggleStop && Entry.engine.toggleStop();
         } catch (e) {}
@@ -27,26 +33,32 @@
         document.body.classList.add('cheated');
     }
     document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'hidden') cheat('다른 탭/창으로 이동하거나 창을 최소화함');
+        if (document.visibilityState !== 'hidden') return;
+        if (unloading) cheat('창을 닫거나 새로고침함', 'close');
+        else cheat('다른 탭/창으로 이동하거나 창을 최소화함', 'leave');
     });
     window.addEventListener('blur', function () {
         if (!state.armed) return;
         clearTimeout(blurTimer);
         blurTimer = setTimeout(function () {
-            if (!document.hasFocus()) cheat('평가 창을 벗어남 (다른 프로그램/창 선택)');
-        }, 1500);
+            if (!document.hasFocus() && !unloading) cheat('평가 창을 벗어남 (다른 프로그램/창 선택)', 'leave');
+        }, 3000);
     });
     window.addEventListener('focus', function () {
         clearTimeout(blurTimer);
     });
     window.addEventListener('beforeunload', function (e) {
         if (!state.armed) return;
+        unloading = true;
+        clearTimeout(blurTimer);
+        // '이 사이트에서 나가시겠습니까?'에서 취소하면 잠시 뒤 다시 감시
+        setTimeout(function () { unloading = false; }, 1500);
         e.preventDefault();
         e.returnValue = '';
         return '';
     });
     window.addEventListener('pagehide', function () {
-        if (state.armed) cheat('창을 닫거나 새로고침함');
+        if (state.armed) cheat('창을 닫거나 새로고침함', 'close');
     });
     // 새 창/탭 단축키, 새로고침 키 막기 (막을 수 있는 것만)
     window.addEventListener(
@@ -125,7 +137,7 @@
         }
         if (!r.ok) {
             if (r.finished) {
-                showDone('이미 모든 답안을 최종 제출했습니다.' + (r.finished_at ? '<br>제출 시각: ' + EE.fmtTime(r.finished_at) : ''));
+                showDone('이미 답안 제출이 완료되었습니다.' + (r.finished_at ? '<br>마지막 제출 시각: ' + EE.fmtTime(r.finished_at) : ''));
                 return;
             }
             if (r.locked) {
