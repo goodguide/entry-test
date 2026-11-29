@@ -86,6 +86,10 @@
     const GRADE = 2;
     let exams = [];
     const EXAM_TEXT = { waiting: '시험 대기 중', running: '시험 중', ended: '시험 종료' };
+    function setsText(odd, even) {
+        if (!even || even === odd) return EE.setName(odd);
+        return '홀수 ' + EE.setName(odd) + ' · 짝수 ' + EE.setName(even);
+    }
     function examOf(c) {
         return exams.find(function (x) { return x.grade === GRADE && x.class === Number(c); }) || null;
     }
@@ -101,7 +105,7 @@
         } else {
             const st = examState(appliedClass);
             const e = examOf(appliedClass);
-            el.textContent = appliedClass + '반: ' + EXAM_TEXT[st] + (st !== 'waiting' && e && e.set_code ? ' (' + EE.setName(e.set_code) + ')' : '');
+            el.textContent = appliedClass + '반: ' + EXAM_TEXT[st] + (st !== 'waiting' && e && e.set_code ? ' (' + setsText(e.set_code, e.set_even) + ')' : '');
             el.className = 'exam-state ' + st;
         }
         $('btn-exam-start').disabled = !appliedClass;
@@ -119,14 +123,16 @@
             $('f-set').focus();
             return;
         }
-        const hasPractice = rows.some(function (x) { return x.class === c && x.set_code === 'practice'; });
+        let even = $('f-set-even').value || null;
+        if (even === set) even = null;
         const q = action === 'start'
-            ? GRADE + '학년 ' + c + '반 시험을 [' + EE.setName(set) + ']로 시작할까요?\n대기 중인 학생들의 화면에 문제가 열립니다.' +
-              (set !== 'practice' && hasPractice ? '\n\n이 반의 연습문제 기록은 지워지고, 학생들은 실제 시험에 새로 응시합니다.' : '')
+            ? GRADE + '학년 ' + c + '반 시험을 시작할까요?\n' +
+              (even ? '홀수 번호: ' + EE.setName(set) + '\n짝수 번호: ' + EE.setName(even) : '문제: ' + EE.setName(set)) +
+              '\n\n대기 중인 학생들의 화면에 문제가 열립니다. 다른 유형으로 응시했던 기록은 그대로 남습니다.'
             : GRADE + '학년 ' + c + '반 시험을 종료할까요?\n제출 여부와 관계없이 모든 학생의 화면이 잠기고, 마지막으로 제출한 답안만 남습니다.';
         if (!confirm(q)) return;
         try {
-            const r = await EE.rpc('ee_teacher_exam', { pw: pw, p_grade: GRADE, p_class: c, p_action: action, p_set: action === 'start' ? set : null });
+            const r = await EE.rpc('ee_teacher_exam', { pw: pw, p_grade: GRADE, p_class: c, p_action: action, p_set: action === 'start' ? set : null, p_set_even: action === 'start' ? even : null });
             if (!r.ok) throw new Error(r.error || '실패');
             await refresh();
         } catch (e) {
@@ -136,22 +142,28 @@
     $('btn-exam-start').addEventListener('click', function () { examAction('start'); });
     $('btn-exam-end').addEventListener('click', function () { examAction('end'); });
     let appliedClass = ''; // '조회'를 눌렀을 때 정한 반
+    let appliedType = ''; // '조회'를 눌렀을 때 정한 문제 유형 ('' 전체, 'none' 기본 문제)
     function setRows(r) {
         rows = (r || []).filter(function (x) { return x.grade === GRADE; });
         render();
     }
     $('btn-search').addEventListener('click', function () {
         appliedClass = $('f-class').value;
+        appliedType = $('f-type').value;
         // 그 반이 이미 시험 중이면 그때 고른 유형을 보여 줌
         const e = appliedClass ? examOf(appliedClass) : null;
-        $('f-set').value = e && e.state !== 'waiting' && e.set_code ? e.set_code : '';
+        const on = e && e.state !== 'waiting' && e.set_code;
+        $('f-set').value = on ? e.set_code : '';
+        $('f-set-even').value = on && e.set_even && e.set_even !== e.set_code ? e.set_even : '';
         picked.clear();
         render();
     });
 
     function filtered() {
         return rows.filter(function (x) {
-            return !appliedClass || String(x.class) === appliedClass;
+            if (appliedClass && String(x.class) !== appliedClass) return false;
+            if (appliedType === 'none') return !x.set_code;
+            return !appliedType || x.set_code === appliedType;
         });
     }
 
@@ -538,7 +550,8 @@
         const classes = Array.from(new Set(list.map(function (x) { return x.class; })));
         const g = grades.length === 1 ? grades[0] : GRADE;
         const c = grades.length === 1 && classes.length === 1 ? classes[0] : '전체';
-        return g + '-' + c + '(' + date + ')';
+        const t = appliedType ? '-' + (appliedType === 'none' ? '기본 문제' : EE.setName(appliedType)).replace(/ /g, '') : '';
+        return g + '-' + c + t + '(' + date + ')';
     }
     function download(blob, name) {
         if (window.navigator && window.navigator.msSaveOrOpenBlob) return window.navigator.msSaveOrOpenBlob(blob, name);
@@ -569,9 +582,9 @@
         const text = [HEAD].concat(list.map(toRow)).map(function (r) { return r.map(esc).join(','); }).join('\r\n');
         return new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' });
     }
-    /* 저장·복사에는 연습문제 기록을 넣지 않음 */
+    /* 저장·복사: 조회한 목록 그대로 (유형으로 조회하면 그 유형만) */
     function examRows() {
-        return filtered().filter(function (x) { return x.set_code !== 'practice'; });
+        return filtered();
     }
     async function refreshQuiet() {
         try { await refresh(); } catch (e) {}
@@ -587,8 +600,10 @@
             await loadXlsx();
             const wb = XLSX.utils.book_new();
             const groups = {};
+            // 여러 유형이 섞여 있으면 반과 유형별로 시트를 나눔
+            const mixed = new Set(list.map(function (x) { return x.set_code || ''; })).size > 1;
             list.forEach(function (x) {
-                const k = x.grade + '학년 ' + x.class + '반';
+                const k = x.grade + '학년 ' + x.class + '반' + (mixed ? ' ' + EE.setName(x.set_code) : '');
                 (groups[k] = groups[k] || []).push(x);
             });
             const widths = [5, 4, 5, 9, 9, 10, 19, 19, 6, 6, 6, 12, 6, 12, 6, 24, 60, 60].map(function (w) { return { wch: w }; });

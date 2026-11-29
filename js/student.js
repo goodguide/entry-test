@@ -199,8 +199,11 @@
             try {
                 const st = await EE.rpc('ee_exam_status', { p_grade: state.who.g, p_class: state.who.c });
                 if (st.state === 'ended') endExam();
-                // 연습 중에 선생님이 실제 시험을 시작하면 연습 화면을 닫음
-                else if (state.setCode === 'practice' && st.set && st.set !== 'practice') endExam();
+                else {
+                    // 선생님이 이 학생의 문제 유형을 바꿔서 다시 시작하면 지금 화면을 닫음
+                    const mine = state.who.n % 2 === 0 ? st.set_even : st.set;
+                    if (state.setCode && mine && mine !== state.setCode) endExam();
+                }
             } catch (e) {}
         }, 5000);
     }
