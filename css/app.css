@@ -95,8 +95,8 @@ select { background: #fff; }
 .ans-card .loose img { max-width: 48%; height: auto; margin: 4px 6px 4px 0; vertical-align: top; }
 .ans-ptitle { font-size: 20px; font-weight: bold; margin: 4px 0 8px; color: #1f5fbf; }
 .ans-score { font-size: 16px; font-weight: bold; color: #c62828; }
-td.pick { cursor: pointer; }
-td.pick .vbox { display: inline-block; width: 24px; height: 24px; line-height: 22px; border: 2px solid #90a4ae; border-radius: 4px; background: #fff; color: #c62828; font-size: 20px; font-weight: bold; }
-tr.picked td.pick .vbox { border-color: #c62828; }
+td.pick, th.pick { cursor: pointer; }
+td.pick .vbox, th.pick .vbox { display: inline-block; width: 24px; height: 24px; line-height: 22px; border: 2px solid #90a4ae; border-radius: 4px; background: #fff; color: #c62828; font-size: 20px; font-weight: bold; }
+tr.picked td.pick .vbox, th.pick .vbox { border-color: #c62828; }
 tr.picked td { background: #fff8d6; }
 .bad-note { display: inline-block; background: #ffebee; color: #c62828; font-weight: bold; border: 2px solid #ff1744; border-radius: 6px; padding: 3px 10px; margin-bottom: 4px; }

@@ -6,7 +6,8 @@
     let rows = [];
     let grader = null;
     let timer = null;
-    let pickedId = null; // 답안확인할 학생 (한 명만)
+    let pickedId = null; // 한 명 선택
+    let allPicked = false; // 전체선택
 
     async function login() {
         pw = $('in-pw').value || pw;
@@ -72,6 +73,7 @@
     $('btn-search').addEventListener('click', function () {
         appliedClass = $('f-class').value;
         pickedId = null;
+        allPicked = false;
         render();
     });
 
@@ -91,6 +93,13 @@
             total: has ? x.score1 + x.score2 : '',
             l1: d.p1 ? d.p1.level : '', l2: d.p2 ? d.p2.level : '',
         };
+    }
+
+    function isPicked(x) {
+        return allPicked || x.id === pickedId;
+    }
+    function pickedRows() {
+        return allPicked ? filtered() : rows.filter(function (x) { return x.id === pickedId; });
     }
 
     function status(x) {
@@ -117,8 +126,8 @@
                     return l ? '<div class="detail">' + EE.esc(l) + '</div>' : '';
                 };
                 return (
-                    '<tr' + (x.id === pickedId ? ' class="picked"' : '') + '>' +
-                    '<td class="pick" data-pick="' + x.id + '"><span class="vbox">' + (x.id === pickedId ? '✔' : '') + '</span></td>' +
+                    '<tr' + (isPicked(x) ? ' class="picked"' : '') + '>' +
+                    '<td class="pick" data-pick="' + x.id + '"><span class="vbox">' + (isPicked(x) ? '✔' : '') + '</span></td>' +
                     '<td>' + x.grade + '</td><td>' + x.class + '</td><td>' + x.num + '</td><td>' + EE.esc(x.name) + '</td>' +
                     '<td><span class="badge ' + s.c + '">' + s.t + '</span>' + (x.locked && x.lock_reason ? '<div class="detail">' + EE.esc(x.lock_reason) + '<br>' + EE.fmtTime(x.locked_at) + '</div>' : '') + '</td>' +
                     '<td>' + EE.fmtTime(x.p1_submitted_at) + '</td><td>' + EE.fmtTime(x.p2_submitted_at) + '</td>' +
@@ -132,16 +141,28 @@
                 );
             })
             .join('');
+        $('pick-all').querySelector('.vbox').textContent = allPicked ? '✔' : '';
+        $('pick-all').classList.toggle('on', allPicked);
         if (!list.length) $('tbody').innerHTML = '<tr><td colspan="14" style="padding:30px;color:#888">아직 응시한 학생이 없습니다.</td></tr>';
         $('summary').textContent =
             '표시된 학생 ' + cnt.all + '명 · 제출 완료 ' + cnt.done + '명 · 응시 중/일부 제출 ' + cnt.ing + '명 · 부정행위 ' + cnt.cheat + '명 · 마지막 새로고침 ' + EE.fmtTime(new Date());
     }
 
+    $('pick-all').addEventListener('click', function () {
+        allPicked = !allPicked;
+        pickedId = null;
+        render();
+    });
     $('tbody').addEventListener('click', function (e) {
         const cell = e.target.closest('td[data-pick]');
         if (!cell) return;
         const id = Number(cell.dataset.pick);
-        pickedId = pickedId === id ? null : id;
+        if (allPicked) {
+            allPicked = false;
+            pickedId = id;
+        } else {
+            pickedId = pickedId === id ? null : id;
+        }
         render();
     });
     $('tbody').addEventListener('click', async function (e) {
@@ -152,6 +173,7 @@
         if (!x) return;
         if (b.dataset.view) {
             pickedId = x.id;
+            allPicked = false;
             render();
             openAnswer(x);
         }
@@ -279,6 +301,10 @@
     }
 
     $('btn-answer').addEventListener('click', function () {
+        if (allPicked) {
+            alert('답안확인은 한 학생씩 할 수 있습니다. 전체선택을 풀고 한 학생만 선택하세요.');
+            return;
+        }
         const x = rows.find(function (r) { return r.id === pickedId; });
         if (!x) {
             alert('표 맨 왼쪽 "선택" 칸에서 답안을 확인할 학생 한 명을 체크하세요.');
@@ -345,7 +371,9 @@
         try {
             await loadGrader();
             await refresh();
-            const items = rows.map(function (x) {
+            const targets = pickedRows();
+            if (!targets.length) throw new Error('채점할 학생을 선택하세요. (맨 위 칸: 전체선택, 학생 칸: 한 명 선택)');
+            const items = targets.map(function (x) {
                 const g = grader(x);
                 return { id: x.id, score1: g.score1, score2: g.score2, detail: g.detail };
             });
@@ -353,7 +381,7 @@
                 await EE.rpc('ee_teacher_save_scores', { pw: pw, items: items.slice(i, i + 40) });
             }
             await refresh();
-            alert('채점이 끝났습니다. (' + items.length + '명)');
+            alert('채점이 끝났습니다. (' + (allPicked ? '전체 ' : '') + items.length + '명)');
         } catch (e) {
             alert('채점 실패: ' + e.message);
         }
