@@ -220,57 +220,118 @@
     });
 
     /* ---------- 스프레드시트 ---------- */
+    const HEAD = ['학년', '반', '번호', '이름', '상태', '1번 제출 시각', '2번 제출 시각', '1번 제출 횟수', '2번 제출 횟수', '1번 점수', '1번 평가', '2번 점수', '2번 평가', '합계', '부정행위 사유', '1번 코드', '2번 코드'];
+    function toRow(x) {
+        const d = x.grade_detail || {};
+        let c1 = '', c2 = '';
+        try { c1 = x.project ? EE.codeToText(x.project, 1) : ''; } catch (e) { c1 = '(코드를 읽지 못함)'; }
+        try { c2 = x.project ? EE.codeToText(x.project, 2) : ''; } catch (e) { c2 = '(코드를 읽지 못함)'; }
+        return [
+            x.grade, x.class, x.num, x.name, status(x).t,
+            EE.fmtTime(x.p1_submitted_at), EE.fmtTime(x.p2_submitted_at), x.p1_count, x.p2_count,
+            x.score1 != null ? x.score1 : '', d.p1 ? d.p1.level : '',
+            x.score2 != null ? x.score2 : '', d.p2 ? d.p2.level : '',
+            x.score1 != null && x.score2 != null ? x.score1 + x.score2 : '',
+            x.locked ? (x.lock_reason || '') + ' ' + EE.fmtTime(x.locked_at) : '',
+            c1, c2,
+        ];
+    }
+    function fileStamp() {
+        const d = new Date();
+        const p = function (v) { return String(v).padStart(2, '0'); };
+        return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes());
+    }
+    function download(blob, name) {
+        if (window.navigator && window.navigator.msSaveOrOpenBlob) return window.navigator.msSaveOrOpenBlob(blob, name);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 4000);
+    }
     function loadXlsx() {
         if (window.XLSX) return Promise.resolve();
         return new Promise(function (res, rej) {
             const s = document.createElement('script');
-            s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
-            s.onload = res;
+            s.src = 'lib/xlsx/xlsx.full.min.js';
+            s.onload = function () { window.XLSX ? res() : rej(new Error('엑셀 도구 없음')); };
             s.onerror = function () { rej(new Error('엑셀 도구를 불러오지 못했습니다.')); };
             document.head.appendChild(s);
         });
     }
+    function csvBlob(list) {
+        const esc = function (v) {
+            v = v === null || v === undefined ? '' : String(v);
+            return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+        };
+        const text = [HEAD].concat(list.map(toRow)).map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+        return new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' });
+    }
+    async function refreshQuiet() {
+        try { await refresh(); } catch (e) {}
+    }
+
     $('btn-excel').addEventListener('click', async function () {
+        const btn = this;
+        btn.disabled = true;
+        btn.textContent = '만드는 중...';
+        await refreshQuiet();
+        const list = filtered();
         try {
             await loadXlsx();
+            const wb = XLSX.utils.book_new();
+            const groups = {};
+            list.forEach(function (x) {
+                const k = x.grade + '학년 ' + x.class + '반';
+                (groups[k] = groups[k] || []).push(x);
+            });
+            const widths = [5, 4, 5, 9, 10, 19, 19, 6, 6, 6, 12, 6, 12, 6, 24, 60, 60].map(function (w) { return { wch: w }; });
+            const addSheet = function (name, rowsOf) {
+                const ws = XLSX.utils.aoa_to_sheet([HEAD].concat(rowsOf.map(toRow)));
+                ws['!cols'] = widths;
+                XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 31));
+            };
+            Object.keys(groups).sort(function (a, b) { return a.localeCompare(b, 'ko', { numeric: true }); }).forEach(function (k) { addSheet(k, groups[k]); });
+            if (Object.keys(groups).length !== 1) addSheet('전체', list);
+            const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+            download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), '엔트리평가결과_' + fileStamp() + '.xlsx');
+            note('엑셀 파일(반별 시트)을 내려받았습니다. 브라우저의 다운로드 목록을 확인하세요.');
         } catch (e) {
-            alert(e.message);
-            return;
+            // 엑셀 도구를 못 쓰면 CSV로 저장 (엑셀, 구글 시트 모두 한글 그대로 열림)
+            download(csvBlob(list), '엔트리평가결과_' + fileStamp() + '.csv');
+            note('CSV 파일로 내려받았습니다. 엑셀이나 구글 시트에서 열 수 있습니다. (' + e.message + ')');
         }
-        const head = ['학년', '반', '번호', '이름', '상태', '1번 제출 시각', '2번 제출 시각', '1번 제출 횟수', '2번 제출 횟수', '1번 점수', '1번 평가', '2번 점수', '2번 평가', '합계', '부정행위 사유', '1번 코드', '2번 코드'];
-        const toRow = function (x) {
-            const d = x.grade_detail || {};
-            return [
-                x.grade, x.class, x.num, x.name, status(x).t,
-                EE.fmtTime(x.p1_submitted_at), EE.fmtTime(x.p2_submitted_at), x.p1_count, x.p2_count,
-                x.score1 != null ? x.score1 : '', d.p1 ? d.p1.level : '',
-                x.score2 != null ? x.score2 : '', d.p2 ? d.p2.level : '',
-                x.score1 != null && x.score2 != null ? x.score1 + x.score2 : '',
-                x.locked ? (x.lock_reason || '') + ' ' + EE.fmtTime(x.locked_at) : '',
-                x.project ? EE.codeToText(x.project, 1) : '', x.project ? EE.codeToText(x.project, 2) : '',
-            ];
-        };
-        const wb = XLSX.utils.book_new();
-        const list = filtered();
-        const groups = {};
-        list.forEach(function (x) {
-            const k = x.grade + '학년 ' + x.class + '반';
-            (groups[k] = groups[k] || []).push(x);
-        });
-        const widths = [5, 4, 5, 9, 10, 19, 19, 6, 6, 6, 12, 6, 12, 6, 24, 60, 60].map(function (w) { return { wch: w }; });
-        Object.keys(groups).sort().forEach(function (k) {
-            const ws = XLSX.utils.aoa_to_sheet([head].concat(groups[k].map(toRow)));
-            ws['!cols'] = widths;
-            ws['!autofilter'] = { ref: ws['!ref'] };
-            XLSX.utils.book_append_sheet(wb, ws, k.slice(0, 31));
-        });
-        if (Object.keys(groups).length > 1) {
-            const ws = XLSX.utils.aoa_to_sheet([head].concat(list.map(toRow)));
-            ws['!cols'] = widths;
-            XLSX.utils.book_append_sheet(wb, ws, '전체');
-        }
-        if (!wb.SheetNames.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head]), '결과');
-        const d = new Date();
-        XLSX.writeFile(wb, '엔트리평가결과_' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '.xlsx');
+        btn.disabled = false;
+        btn.textContent = '엑셀로 저장';
     });
+
+    $('btn-copy').addEventListener('click', async function () {
+        await refreshQuiet();
+        const list = filtered();
+        const cell = function (v) {
+            v = v === null || v === undefined ? '' : String(v);
+            return /[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+        };
+        const tsv = [HEAD].concat(list.map(toRow)).map(function (r) { return r.map(cell).join('\t'); }).join('\n');
+        try {
+            await navigator.clipboard.writeText(tsv);
+        } catch (e) {
+            const ta = document.createElement('textarea');
+            ta.value = tsv;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+        }
+        note('결과 ' + list.length + '명을 복사했습니다. 구글 시트(sheets.new)를 열고 A1 칸을 클릭한 뒤 Ctrl+V로 붙여 넣으세요.');
+        window.open('https://sheets.new', '_blank');
+    });
+
+    function note(text) {
+        const el = $('summary');
+        el.innerHTML = '<b style="color:#1565c0">' + EE.esc(text) + '</b>';
+    }
 })();
