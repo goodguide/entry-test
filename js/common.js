@@ -593,8 +593,8 @@ EE.showVarsOf = function (objId) {
 
 /* ================= 문제 유형(연습문제, 유형 A/B/C) =================
    문제 내용(spec)은 시험이 시작된 반에만 서버에서 내려옴. 여기에는 만드는 방법만 있음. */
-EE.SET_NAMES = { practice: '연습문제', A: '유형 A', B: '유형 B', C: '유형 C' };
-EE.SET_ORDER = ['practice', 'A', 'B', 'C'];
+EE.SET_NAMES = { practice: '연습문제', practice2: '연습2', A: '유형 A', B: '유형 B', C: '유형 C' };
+EE.SET_ORDER = ['practice', 'practice2', 'A', 'B', 'C'];
 EE.setName = function (code) {
     return code ? EE.SET_NAMES[code] || code : '기본 문제';
 };

@@ -207,7 +207,7 @@
         state.submitted[1] = r.p1_submitted_at;
         state.submitted[2] = r.p2_submitted_at;
         state.armed = true;
-        $('who').textContent = w.g + '학년 ' + w.c + '반 ' + w.n + '번 ' + w.name + (state.setCode === 'practice' ? ' · 연습문제' : '');
+        $('who').textContent = w.g + '학년 ' + w.c + '반 ' + w.n + '번 ' + w.name + (state.setCode === 'practice' || state.setCode === 'practice2' ? ' · ' + EE.setName(state.setCode) : '');
         startExam(r.project);
         startExamPolling();
     }
