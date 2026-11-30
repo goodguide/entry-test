@@ -179,12 +179,12 @@
                 // 남의 번호나 이름으로 들어오려 한 경우 (선생님 화면에도 표시됨)
                 clearTimeout(waitTimer);
                 show('login');
-                msg.innerHTML = '<b>인적사항 오류</b><br>' + (r.kind === 'roster'
-                    ? '입력한 번호와 이름이 우리 반 명렬과 다릅니다.'
-                    : r.kind === 'num'
-                    ? '이 번호는 이미 다른 이름으로 응시한 기록이 있습니다.'
-                    : '이 이름은 이미 다른 번호로 응시한 기록이 있습니다.') +
-                    '<br>반, 번호, 이름을 다시 확인하세요. 내 정보가 맞다면 선생님께 알려 주세요.';
+                // 명렬과 다름: 인적사항 입력 오류 / 다른 학생과 겹침: 중복 입력
+                msg.innerHTML = r.kind === 'roster'
+                    ? '<b>인적사항 입력 오류입니다.</b><br>반, 번호, 이름을 다시 확인하세요.'
+                    : '<b>인적사항이 중복 입력되었습니다. 다시 확인하세요.</b>';
+                notice(r.kind === 'roster' ? '인적사항 입력 오류입니다.' : '인적사항이 중복 입력되었습니다. 다시 확인하세요.', '확인을 누르고 반, 번호, 이름을 다시 입력하세요.', true);
+                state.who = null;
                 $('btn-start').disabled = false;
                 return;
             }
@@ -318,7 +318,7 @@
     async function submitProblems(list, btns) {
         if (state.cheated) return false;
         if (state.preview) {
-            flash('미리보기에서는 제출되지 않습니다.');
+            notice(list.join(', ') + '번 답안이 제출되었습니다.', '미리보기라서 실제로 저장되지는 않습니다.');
             return false;
         }
         btns.forEach(function (b) { b.disabled = true; });
@@ -365,7 +365,7 @@
 
     $('btn-submit').addEventListener('click', async function () {
         const p = state.problem;
-        if (await submitProblems([p], [this])) flash(p + '번 답안이 제출되었습니다.');
+        if (await submitProblems([p], [this])) notice(p + '번 답안이 제출되었습니다.');
     });
 
     $('btn-final').addEventListener('click', async function () {
@@ -470,6 +470,24 @@
         state.token = null;
         state.preview = true;
         startExam(null);
+    }
+
+    /* 화면 가운데 안내 상자 (확인을 누르거나 잠시 뒤 닫힘). 창을 벗어나지 않도록 alert 대신 사용 */
+    function notice(text, sub, isError) {
+        const old = document.getElementById('notice');
+        if (old) old.remove();
+        const d = document.createElement('div');
+        d.id = 'notice';
+        d.className = 'modal-bg';
+        d.style.zIndex = '100002';
+        d.innerHTML = '<div class="modal" style="width:min(440px,92vw);padding:26px 24px;text-align:center">' +
+            '<div style="font-size:21px;font-weight:bold;color:' + (isError ? '#c62828' : '#2e7d32') + '">' + EE.esc(text) + '</div>' +
+            (sub ? '<div class="muted" style="margin-top:8px">' + EE.esc(sub) + '</div>' : '') +
+            '<div style="margin-top:18px"><button class="btn primary big" style="min-width:120px">확인</button></div></div>';
+        document.body.appendChild(d);
+        const close = function () { d.remove(); };
+        d.querySelector('button').onclick = close;
+        if (!isError) setTimeout(close, 2500);
     }
 
     function flash(text) {

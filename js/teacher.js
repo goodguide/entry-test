@@ -289,7 +289,9 @@
         if (!list.length) return (box.innerHTML = '');
         box.innerHTML = '<b>⚠ 인적사항 오류 ' + list.length + '건</b> <span class="detail">명렬과 다르거나 이미 다른 학생이 쓴 번호·이름으로 들어오려 했습니다. 들어오지 못하게 막았습니다.</span>' +
             '<ul>' + list.map(function (e) {
-                const why = e.kind === 'roster'
+                const why = e.kind === 'dup'
+                    ? '같은 학년·반·번호·이름으로 이미 시험 중인 학생이 있음 (중복 입력)'
+                    : e.kind === 'roster'
                     ? (e.other ? '명렬에는 ' + e.num + '번이 <b>' + EE.esc(e.other) + '</b>' : '명렬에 없는 번호')
                     : e.kind === 'num'
                     ? e.num + '번은 이미 <b>' + EE.esc(e.other) + '</b> 학생이 응시함'
