@@ -155,7 +155,7 @@
         const scope = appliedClass ? GRADE + '학년 ' + appliedClass + '반' : GRADE + '학년 전체 반(1~6반)';
         const n = rows.filter(function (x) { return !x.pseudo && (!appliedClass || String(x.class) === appliedClass); }).length;
         $('rs-title').textContent = scope + ' 초기화';
-        $('rs-text').innerHTML = '<b>' + EE.esc(scope) + '</b>의 학생 응시 기록 ' + n + '건(제출 코드와 점수), 시험 대기·결석 명단, 학생별로 배부된 시험 유형, 시험 상태, 인적사항 오류 표시를 모두 지웁니다.<br>' +
+        $('rs-text').innerHTML = '<b>' + EE.esc(scope) + '</b>의 학생 응시 기록 ' + n + '건(제출 코드와 점수), 시험 대기·결석 명단, 학생별로 배부된 시험 유형, 시험 상태, 인적사항 오류 표시를 모두 지웁니다.<br>정원외·전출로 처리한 학생은 그대로 유지됩니다.<br>' +
             (appliedClass ? '' : '<span style="color:#c62828">특정 반만 초기화하려면 취소한 뒤 반을 고르고 조회하세요.</span>');
         $('rs-roster').checked = false;
         $('reset').classList.remove('hidden');
