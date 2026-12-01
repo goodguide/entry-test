@@ -61,6 +61,10 @@
     }
     $('btn-preview').addEventListener('click', function () {
         const code = $('f-set').value;
+        if (code === 'random') {
+            alert('랜덤은 학생마다 유형 A~H 중 하나가 배정됩니다. 미리 보려면 유형 A~H 중 하나를 고르세요.');
+            return;
+        }
         if (code && !EE.SETS[code]) {
             alert('이 문제 유형이 아직 서버에 없습니다. (update_sets.sql을 실행했는지 확인해 주세요)');
             return;

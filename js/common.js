@@ -593,8 +593,8 @@ EE.showVarsOf = function (objId) {
 
 /* ================= 문제 유형(연습문제, 유형 A/B/C) =================
    문제 내용(spec)은 시험이 시작된 반에만 서버에서 내려옴. 여기에는 만드는 방법만 있음. */
-EE.SET_NAMES = { practice: '연습문제', practice2: '연습2', A: '유형 A', B: '유형 B', C: '유형 C' };
-EE.SET_ORDER = ['practice', 'practice2', 'A', 'B', 'C'];
+EE.SET_NAMES = { practice: '연습1', practice2: '연습2', random: '랜덤', A: '유형 A', B: '유형 B', C: '유형 C', D: '유형 D', E: '유형 E', F: '유형 F', G: '유형 G', H: '유형 H' };
+EE.SET_ORDER = ['practice', 'practice2', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 EE.setName = function (code) {
     return code ? EE.SET_NAMES[code] || code : '기본 문제';
 };
@@ -638,7 +638,11 @@ EE.setProblems = function (spec) {
             title: '1번 문제 (변수 · 반복 · 조건 · 논리 연산 · 중첩)',
             html:
                 '<p><b>1부터 ' + p1.n + '까지의 수 중에서 ' + p1.conds[0].text + opText + ' ' + p1.conds[1].text + '인 수가 몇 개인지</b> 세어서 엔트리봇이 그 개수를 말하도록 만드세요.</p>' +
-                '<ul><li>변수 <b>수</b>와 <b>개수</b>를 사용합니다. 시작 블록과 변수를 정하는 블록은 미리 조립되어 있습니다.</li>' +
+                '<ul><li>변수 <b>수</b>와 <b>개수</b>를 사용합니다. ' + (p1.detach
+                    ? '변수를 정하는 블록도 흩어져 있으니 처음 값을 직접 알맞게 정하세요.'
+                    : p1.wrongInit
+                    ? '시작 블록과 변수를 정하는 블록은 미리 조립되어 있지만, 처음 값이 맞는지 꼭 확인하세요.'
+                    : '시작 블록과 변수를 정하는 블록은 미리 조립되어 있습니다.') + '</li>' +
                 '<li>흩어져 있는 블록을 조립하고, 블록 안의 숫자와 선택 항목은 직접 알맞게 바꾸세요.</li>' +
                 '<li><b>시작하기</b> 버튼을 눌러 결과를 확인한 뒤 <b>1번 답안 제출</b>을 누르세요.</li>' +
                 '<li class="skip">1번 문제를 풀지 않아도 다음 문제로 넘어갈 수 있습니다.</li></ul>',
@@ -667,7 +671,10 @@ EE.makeSetProject = function (spec, answer) {
     let s1;
     if (!answer) {
         s1 = [
-            [B('when_run_button_click', [null], [], 40, 40), B('set_variable', [I.num, t(0), null]), B('set_variable', [I.cnt, t(0), null])],
+            // detach: 변수 정하기 블록도 떼어 둠 / wrongInit: 개수의 처음 값을 틀리게(1) 넣어 둠
+            p1.detach
+                ? at(B('when_run_button_click', [null], [], 40, 40), 40, 40)
+                : [B('when_run_button_click', [null], [], 40, 40), B('set_variable', [I.num, t(0), null]), B('set_variable', [I.cnt, t(p1.wrongInit ? 1 : 0), null])],
             at(B('repeat_basic', [num(10), null], [[]]), 40, 200),
             at(B('change_variable', [I.num, t(10), null]), 340, 40),
             at(B('_if', [B('True', [null]), null], [[]]), 40, 300),
@@ -682,6 +689,10 @@ EE.makeSetProject = function (spec, answer) {
             at(gv(I.cnt), 320, 590),
             at(B('dialog', [t('안녕!'), 'speak', null]), 340, 180),
         ];
+        if (p1.detach) {
+            s1.push(at(B('set_variable', [I.num, t(10), null]), 560, 40));
+            s1.push(at(B('set_variable', [I.cnt, t(p1.wrongInit ? 1 : 10), null]), 560, 110));
+        }
     } else {
         const cond = function (q) {
             return B('boolean_basic_operator', [B('quotient_and_mod', [null, gv(I.num), null, t(q.d), null, 'MOD']), 'EQUAL', t(q.r)]);
