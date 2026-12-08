@@ -109,8 +109,11 @@
     function renderExam() {
         const el = $('exam-state');
         if (!appliedClass) {
-            el.textContent = '';
-            el.className = 'exam-state';
+            // 전체 반 조회: 재시험 중인 반이 있으면 보여 줌
+            const on = exams.filter(function (e) { return e.grade === GRADE && e.retest && e.state === 'running'; })
+                .sort(function (a, b) { return a.class - b.class; });
+            el.textContent = on.length ? '재시험 중: ' + on.map(function (e) { return e.class + '반'; }).join(', ') + ' (' + setsText(on[0].set_code, on[0].set_even) + ')' : '';
+            el.className = 'exam-state' + (on.length ? ' running' : '');
         } else {
             const st = examState(appliedClass);
             const e = examOf(appliedClass);
@@ -122,13 +125,7 @@
         $('btn-exam-end').disabled = false;
     }
     async function examAction(action) {
-        if (!appliedClass) {
-            const rc = assigns.filter(function (a) { return a.grade === GRADE && a.state === 'retest' && !a.used_at; })
-                .map(function (a) { return a.class; }).filter(function (v, i, s) { return s.indexOf(v) === i; }).sort();
-            alert('시험은 반별로 시작합니다. 위쪽 "반" 목록에서 반을 고르고 "조회"를 누른 뒤, 홀수출제·짝수출제를 고르고 "시험 시작"을 누르세요.' +
-                (rc.length ? '\n\n다시 응시를 허용한 학생이 있는 반: ' + rc.map(function (c) { return c + '반'; }).join(', ') : ''));
-            return;
-        }
+        if (!appliedClass) return examActionAll(action);
         const c = Number(appliedClass);
         const set = $('f-set').value;
         if (action === 'start' && !set) {
@@ -154,6 +151,69 @@
             await refresh();
         } catch (e) {
             alert('처리하지 못했습니다: ' + e.message + '\n(update_sets.sql을 실행했는지 확인해 주세요)');
+        }
+    }
+    /* 전체 반 조회에서 시험 시작/종료: 다시 응시 허용한 학생이 있는 반들만 재시험으로 한꺼번에 */
+    async function examActionAll(action) {
+        const uniq = function (v, i, s) { return s.indexOf(v) === i; };
+        let classes, skipped = [];
+        if (action === 'start') {
+            const pend = assigns.filter(function (a) { return a.grade === GRADE && a.state === 'retest' && !a.used_at; });
+            classes = pend.map(function (a) { return a.class; }).filter(uniq).sort(function (a, b) { return a - b; });
+            if (!classes.length) {
+                alert('다시 응시를 허용한 학생이 없습니다.\n\n반 전체 시험은 위쪽 "반" 목록에서 반을 고르고 "조회"를 누른 뒤 시작하세요.\n재시험은 "결석자 조회"에서 학생을 체크하고 "다시 응시 허용"을 누른 뒤 시작하세요.');
+                return;
+            }
+            // 일반 시험이 진행 중인 반은 건드리지 않음 (재시험으로 바뀌면 다른 학생이 못 들어옴)
+            skipped = classes.filter(function (c) { const e = examOf(c); return e && e.state === 'running' && !e.retest; });
+            classes = classes.filter(function (c) { return skipped.indexOf(c) < 0; });
+            const set = $('f-set').value, even = $('f-set-even').value;
+            if (!set || !even) {
+                alert('홀수출제와 짝수출제에서 재시험 문제 유형을 고르세요. (같은 유형을 골라도 됩니다)');
+                $(set ? 'f-set-even' : 'f-set').focus();
+                return;
+            }
+            if (!classes.length) {
+                alert('다시 응시를 허용한 학생이 있는 반(' + skipped.join(', ') + '반)이 지금 반 전체 시험 중입니다.\n그 반 시험을 종료한 뒤 재시험을 시작하세요.');
+                return;
+            }
+            const who = pend.filter(function (a) { return classes.indexOf(a.class) >= 0; })
+                .sort(function (a, b) { return a.class - b.class || a.num - b.num; })
+                .map(function (a) { return a.class + '반 ' + a.num + '번 ' + (a.name || ''); });
+            if (!confirm('재시험을 시작할까요?\n홀수 번호: ' + EE.setName(set) + '\n짝수 번호: ' + EE.setName(even) +
+                '\n\n재시험 학생 ' + who.length + '명\n' + who.slice(0, 15).join('\n') + (who.length > 15 ? '\n... 외 ' + (who.length - 15) + '명' : '') +
+                '\n\n' + classes.join(', ') + '반이 재시험 중으로 바뀌고, 다시 응시 허용한 학생만 들어올 수 있습니다.' +
+                (skipped.length ? '\n\n※ ' + skipped.join(', ') + '반은 반 전체 시험 중이라 이번에 시작하지 않습니다.' : ''))) return;
+            try {
+                for (let i = 0; i < classes.length; i++) {
+                    const r = await EE.rpc('ee_teacher_exam', { pw: pw, p_grade: GRADE, p_class: classes[i], p_action: 'start', p_set: set, p_set_even: even !== set ? even : null });
+                    if (!r.ok) throw new Error(r.error || '실패');
+                }
+                await refresh();
+                note(classes.join(', ') + '반 재시험을 시작했습니다.');
+            } catch (e) {
+                alert('처리하지 못했습니다: ' + e.message);
+                await refreshQuiet();
+            }
+        } else {
+            classes = exams.filter(function (e) { return e.grade === GRADE && e.retest && e.state === 'running'; })
+                .map(function (e) { return e.class; }).sort(function (a, b) { return a - b; });
+            if (!classes.length) {
+                alert('지금 재시험 중인 반이 없습니다.\n반 전체 시험은 위쪽 "반" 목록에서 반을 고르고 "조회"를 누른 뒤 종료하세요.');
+                return;
+            }
+            if (!confirm('재시험 중인 ' + classes.join(', ') + '반의 재시험을 종료할까요?\n제출 여부와 관계없이 재시험 학생의 화면이 잠기고, 마지막으로 제출한 답안만 남습니다.')) return;
+            try {
+                for (let i = 0; i < classes.length; i++) {
+                    const r = await EE.rpc('ee_teacher_exam', { pw: pw, p_grade: GRADE, p_class: classes[i], p_action: 'end' });
+                    if (!r.ok) throw new Error(r.error || '실패');
+                }
+                await refresh();
+                note(classes.join(', ') + '반 재시험을 종료했습니다.');
+            } catch (e) {
+                alert('처리하지 못했습니다: ' + e.message);
+                await refreshQuiet();
+            }
         }
     }
     $('btn-exam-start').addEventListener('click', function () { examAction('start'); });
@@ -647,7 +707,7 @@
         }
         if (!confirm('선택한 학생 ' + list.length + '명에게 다시 응시를 허용할까요?\n\n' + list.slice(0, 10).map(function (x) { return x.class + '반 ' + x.num + '번 ' + x.name; }).join('\n') +
             (list.length > 10 ? '\n... 외 ' + (list.length - 10) + '명' : '') +
-            '\n\n이 학생들은 재시험 대상이 됩니다. 반을 조회하고 홀수출제·짝수출제를 고른 뒤 "시험 시작"을 누르면 재시험이 시작되고, 재시험 대상 학생만 들어올 수 있습니다.\n이미 시험을 제출한 학생은 허용되지 않습니다.')) return;
+            '\n\n이 학생들은 재시험 대상이 됩니다. 홀수출제·짝수출제를 고른 뒤 "시험 시작"을 누르면 (반이 \'전체\'여도 됩니다) 재시험이 시작되고, 재시험 대상 학생만 들어올 수 있습니다.\n이미 시험을 제출한 학생은 허용되지 않습니다.')) return;
         const byClass = {};
         list.forEach(function (x) { (byClass[x.class] = byClass[x.class] || []).push(x.num); });
         let ok = 0;
