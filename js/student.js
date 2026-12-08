@@ -168,6 +168,13 @@
                 $('btn-start').disabled = false;
                 return;
             }
+            if (r.not_retest) {
+                clearTimeout(waitTimer);
+                show('login');
+                msg.innerHTML = '<b>지금은 재시험 시간입니다.</b><br>선생님이 다시 응시를 허용한 학생만 들어올 수 있습니다.';
+                $('btn-start').disabled = false;
+                return;
+            }
             if (r.absent) {
                 clearTimeout(waitTimer);
                 show('login');

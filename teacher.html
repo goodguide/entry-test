@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>엔트리 실습 평가 - 교사용</title>
-<link rel="stylesheet" href="css/app.css?v=25" />
+<link rel="stylesheet" href="css/app.css?v=26" />
 <!-- 엔트리 화면을 불러오면 페이지 스크롤이 꺼지므로 교사용 목록은 항상 스크롤되게 함 -->
 <style>html, html body.teacher { overflow: auto !important; height: auto !important; }</style>
 </head>
@@ -42,6 +42,8 @@
     <button id="btn-key" class="btn">정답확인</button>
     <button id="btn-grade" class="btn primary">채점</button>
     <button id="btn-absent" class="btn">결석처리</button>
+    <button id="btn-absentees" class="btn">결석자 조회</button>
+    <button id="btn-retest" class="btn start hidden">다시 응시 허용</button>
     <button id="btn-cheat" class="btn danger">부정행위 처리</button>
     <button id="btn-delete" class="btn danger">삭제</button>
     <button id="btn-excel" class="btn primary">엑셀로 저장</button>
@@ -103,6 +105,6 @@
 <div id="hidden-entry" style="position:fixed;left:-6000px;top:0;width:1400px;height:900px;overflow:hidden"></div>
 
 <script src="js/common.js?v=14"></script>
-<script src="js/teacher.js?v=37"></script>
+<script src="js/teacher.js?v=38"></script>
 </body>
 </html>

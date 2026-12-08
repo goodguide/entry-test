@@ -116,6 +116,8 @@ tr.picked td { background: #fff8d6; }
 .id-errors li { margin: 4px 0; }
 .id-errors .btn { padding: 2px 8px; font-size: 12px; }
 .b-wait { background: #fff8e1; color: #8d6e00; }
+.b-retest { background: #e3f2fd; color: #0d47a1; }
+#btn-absentees.on { background: #ffe0b2; }
 .b-absent { background: #eceff1; color: #455a64; }
 .t-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 12px; padding: 6px 10px; background: #fff; border: 1px solid #dde3ea; border-radius: 8px; font-size: 14px; }
 .t-bar select, .t-bar input { padding: 4px 6px; font-size: 14px; }

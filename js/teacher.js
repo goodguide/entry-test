@@ -114,7 +114,7 @@
         } else {
             const st = examState(appliedClass);
             const e = examOf(appliedClass);
-            el.textContent = appliedClass + '반: ' + EXAM_TEXT[st] + (st !== 'waiting' && e ? (e.set_code ? ' (' + setsText(e.set_code, e.set_even) + ')' : st === 'running' ? ' (선택한 학생만)' : '') : '');
+            el.textContent = appliedClass + '반: ' + (e && e.retest && st !== 'waiting' ? '재' : '') + EXAM_TEXT[st] + (st !== 'waiting' && e ? (e.set_code ? ' (' + setsText(e.set_code, e.set_even) + ')' : st === 'running' ? ' (선택한 학생만)' : '') : '');
             el.className = 'exam-state ' + st;
         }
         $('btn-exam-start').disabled = !appliedClass;
@@ -142,7 +142,8 @@
             ? GRADE + '학년 ' + c + '반 전체 시험을 한꺼번에 시작할까요?\n홀수 번호: ' + EE.setName(set) + '\n짝수 번호: ' + EE.setName(even) +
               '\n\n대기 중인 학생들의 화면에 문제가 열립니다. 다른 유형으로 응시했던 기록은 그대로 남습니다.'
             : GRADE + '학년 ' + c + '반 시험을 종료할까요?\n제출 여부와 관계없이 모든 학생의 화면이 잠기고, 마지막으로 제출한 답안만 남습니다.';
-        if (!confirm(q)) return;
+        const rt = action === 'start' && assigns.some(function (a) { return a.grade === GRADE && a.class === c && a.state === 'retest'; });
+        if (!confirm(rt ? q.replace('반 전체 시험을 한꺼번에 시작할까요?', '반 재시험을 시작할까요?') + '\n\n※ 재시험: 다시 응시 허용한 학생만 들어올 수 있습니다.' : q)) return;
         try {
             const r = await EE.rpc('ee_teacher_exam', { pw: pw, p_grade: GRADE, p_class: c, p_action: action, p_set: action === 'start' ? set : null, p_set_even: action === 'start' && even !== set ? even : null });
             if (!r.ok) throw new Error(r.error || '실패');
@@ -187,11 +188,12 @@
     let idErrors = []; // 인적사항 오류 (남의 번호나 이름으로 들어오려 한 기록)
     let appliedClass = ''; // '조회'를 눌렀을 때 정한 반
     let appliedType = ''; // '조회'를 눌렀을 때 정한 문제 유형 ('' 전체, 'none' 기본 문제)
+    let absentView = false; // '결석자 조회': 결석·미접속 학생만 보기
     /* 응시 기록 + 시험 대기·결석 명단을 학년, 반, 번호, 이름 순으로 */
     function setRows(r) {
         const real = (r || []).filter(function (x) { return x.grade === GRADE; });
         const wait = assigns
-            .filter(function (a) { return a.grade === GRADE && (a.state !== 'go' || !a.used_at); })
+            .filter(function (a) { return a.grade === GRADE && ((a.state !== 'go' && a.state !== 'retest') || !a.used_at); })
             .map(function (a) {
                 return { id: 'w' + a.id, aid: a.id, pseudo: true, astate: a.state, grade: a.grade, class: a.class, num: a.num, name: a.name || '',
                     set_code: a.state === 'go' ? a.set_code : null, at: a.at };
@@ -226,12 +228,39 @@
         $('f-set').value = on ? e.set_code : '';
         $('f-set-even').value = on ? e.set_even || e.set_code : '';
         picked.clear();
+        setAbsentView(false);
+        render();
+    });
+
+    /* 이미 시험(연습1·연습2 제외)을 제출했거나 부정행위 처리된 학생 */
+    function takenKeys() {
+        const k = {};
+        rows.forEach(function (x) {
+            if (x.pseudo || x.set_code === 'practice' || x.set_code === 'practice2') return;
+            if (x.locked || x.finished_at || x.p1_submitted_at || x.p2_submitted_at) k[x.class + '-' + x.num] = 1;
+        });
+        return k;
+    }
+    function setAbsentView(on) {
+        absentView = on;
+        $('btn-absentees').classList.toggle('on', on);
+        $('btn-absentees').textContent = on ? '전체 보기' : '결석자 조회';
+        $('btn-retest').classList.toggle('hidden', !on);
+    }
+    $('btn-absentees').addEventListener('click', function () {
+        picked.clear();
+        setAbsentView(!absentView);
         render();
     });
 
     function filtered() {
+        const taken = absentView ? takenKeys() : null;
         return rows.filter(function (x) {
             if (appliedClass && String(x.class) !== appliedClass) return false;
+            if (absentView) {
+                // 결석, 미접속, 재시험 허용(아직 응시 전) 학생 중 시험을 보지 않은 학생만
+                return x.pseudo && (x.astate === 'absent' || x.astate === 'none' || x.astate === 'retest' || x.astate === 'waiting') && !taken[x.class + '-' + x.num];
+            }
             if (x.pseudo && x.astate !== 'go') return true; // 시험 대기·결석 명단은 항상 보임
             if (appliedType === 'none') return !x.set_code;
             return !appliedType || x.set_code === appliedType;
@@ -264,6 +293,7 @@
     function status(x) {
         if (x.pseudo) {
             if (x.astate === 'absent') return { t: '결석', c: 'b-absent' };
+            if (x.astate === 'retest') return { t: '재시험 허용', c: 'b-retest' };
             if (x.astate === 'extra') return { t: '정원외', c: 'b-off' };
             if (x.astate === 'moved') return { t: '전출', c: 'b-off' };
             if (x.astate === 'go') return { t: '시작됨(접속 중)', c: 'b-ing' };
@@ -341,7 +371,7 @@
                     '<td>' + (x.pseudo && !x.set_code ? '-' : (x.set_code === 'practice' || x.set_code === 'practice2') ? '<span class="badge b-none">' + EE.setName(x.set_code) + '</span>' : EE.esc(EE.setName(x.set_code))) + '</td>' +
                     '<td><span class="badge ' + s.c + '">' + s.t + '</span>' + (x.locked && x.lock_reason ? '<div class="detail">' + EE.esc(x.lock_reason) + '<br>' + EE.fmtTime(x.locked_at) + '</div>' : '') + '</td>' +
                     (x.pseudo
-                        ? '<td colspan="7" class="detail">' + (x.astate === 'none' ? '명렬에 등록됨 (아직 평가 시작을 누르지 않음)' : (x.astate === 'absent' ? '결석 처리 ' : x.astate === 'extra' ? '정원외 처리 (응시 불가) ' : x.astate === 'moved' ? '전출 처리 (응시 불가) ' : x.astate === 'go' ? '시험 시작 ' : '평가 시작 누름 ') + EE.fmtTime(x.at)) + '</td>' +
+                        ? '<td colspan="7" class="detail">' + (x.astate === 'none' ? '명렬에 등록됨 (아직 평가 시작을 누르지 않음)' : (x.astate === 'absent' ? '결석 처리 ' : x.astate === 'extra' ? '정원외 처리 (응시 불가) ' : x.astate === 'moved' ? '전출 처리 (응시 불가) ' : x.astate === 'go' ? '시험 시작 ' : x.astate === 'retest' ? '다시 응시 허용 (재시험 대상) ' : '평가 시작 누름 ') + EE.fmtTime(x.at)) + '</td>' +
                           '<td>' + (x.astate === 'absent' ? '<button class="btn" data-reallow="' + x.aid + '">다시 응시 허용</button> '
                               : isOff(x) ? '<button class="btn small" data-adel="' + x.aid + '" data-undo="1">해제</button>'
                               : x.astate === 'waiting' || x.astate === 'none'
@@ -363,7 +393,7 @@
             .join('');
         $('pick-all').querySelector('.vbox').textContent = allPicked() ? '✔' : '';
         $('pick-all').classList.toggle('on', allPicked());
-        if (!list.length) $('tbody').innerHTML = '<tr><td colspan="15" style="padding:30px;color:#888">아직 응시한 학생이 없습니다.</td></tr>';
+        if (!list.length) $('tbody').innerHTML = '<tr><td colspan="15" style="padding:30px;color:#888">' + (absentView ? '결석하거나 응시하지 않은 학생이 없습니다.' : '아직 응시한 학생이 없습니다.') + '</td></tr>';
         $('summary').textContent =
             '표시된 학생 ' + cnt.all + '명 · 시험 대기 ' + cnt.wait + '명 · 결석 ' + cnt.absent + '명 · 정원외/전출 ' + cnt.off + '명 · 제출 완료 ' + cnt.done + '명 · 응시 중/일부 제출 ' + cnt.ing + '명 · 부정행위 ' + cnt.cheat + '명 · 마지막 새로고침 ' + EE.fmtTime(new Date());
     }
@@ -389,7 +419,7 @@
             const a = rows.find(function (r) { return r.aid === Number(b.dataset.reallow || b.dataset.adel); });
             if (!a) return;
             const who = a.class + '반 ' + a.num + '번 ' + a.name;
-            if (b.dataset.reallow && !confirm(who + ' 학생의 결석을 풀고 다시 응시할 수 있게 할까요?\n학생이 로그인하면 시험 대기 명단에 오르고, 선생님이 시험 시작을 누르면 시험을 봅니다.')) return;
+            if (b.dataset.reallow) return retestAllow([a]);
             if (b.dataset.undo && !confirm(who + ' 학생의 ' + status(a).t + ' 처리를 해제할까요?\n해제하면 다시 응시할 수 있는 상태가 됩니다.')) return;
             if (b.dataset.adel && !b.dataset.undo && !confirm(who + ' 학생을 대기·결석 명단에서 지울까요?')) return;
             await EE.rpc('ee_teacher_assign', { pw: pw, p_id: a.aid, p_action: b.dataset.reallow ? 'reallow' : 'delete' });
@@ -595,6 +625,43 @@
         const tr = document.querySelector('tr.picked');
         if (tr) tr.scrollIntoView({ block: 'center' });
     });
+
+    /* ---------- 다시 응시 허용 (재시험): 결석자 조회에서 고른 학생만. 이미 시험을 본 학생은 서버에서도 막음 ---------- */
+    async function retestAllow(sel) {
+        const seen = {};
+        const list = sel.filter(function (x) {
+            const k = x.class + '-' + x.num;
+            if (seen[k] || isOff(x)) return false;
+            seen[k] = 1;
+            return true;
+        });
+        if (!list.length) {
+            alert('다시 응시를 허용할 학생을 표 맨 왼쪽 "선택" 칸에서 체크하세요.');
+            return;
+        }
+        if (!confirm('선택한 학생 ' + list.length + '명에게 다시 응시를 허용할까요?\n\n' + list.slice(0, 10).map(function (x) { return x.class + '반 ' + x.num + '번 ' + x.name; }).join('\n') +
+            (list.length > 10 ? '\n... 외 ' + (list.length - 10) + '명' : '') +
+            '\n\n이 학생들은 재시험 대상이 됩니다. 반을 조회하고 홀수출제·짝수출제를 고른 뒤 "시험 시작"을 누르면 재시험이 시작되고, 재시험 대상 학생만 들어올 수 있습니다.\n이미 시험을 제출한 학생은 허용되지 않습니다.')) return;
+        const byClass = {};
+        list.forEach(function (x) { (byClass[x.class] = byClass[x.class] || []).push(x.num); });
+        let ok = 0;
+        const refused = [];
+        try {
+            for (const c in byClass) {
+                const r = await EE.rpc('ee_teacher_retest', { pw: pw, p_grade: GRADE, p_class: Number(c), p_nums: byClass[c] });
+                if (!r.ok) throw new Error('실패');
+                ok += (r.allowed || []).length;
+                (r.refused || []).forEach(function (f) { refused.push(c + '반 ' + f.num + '번 (' + (f.why === 'taken' ? '이미 시험을 봄' : '정원외/전출') + ')'); });
+            }
+        } catch (e) {
+            alert('처리하지 못했습니다: ' + e.message + '\n(update_retest.sql을 실행했는지 확인해 주세요)');
+        }
+        picked.clear();
+        await refreshQuiet();
+        if (refused.length) alert(ok + '명에게 다시 응시를 허용했습니다.\n\n허용하지 않은 학생:\n' + refused.join('\n'));
+        else note(ok + '명에게 다시 응시를 허용했습니다. 시험 시작을 누르면 재시험이 시작됩니다.');
+    }
+    $('btn-retest').addEventListener('click', function () { retestAllow(pickedRows()); });
 
     /* ---------- 결석처리: 선택한 학생은 응시할 수 없음 ('다시 응시 허용'으로 풀기) ---------- */
     $('btn-absent').addEventListener('click', async function () {
