@@ -117,12 +117,16 @@
             el.textContent = appliedClass + '반: ' + (e && e.retest && st !== 'waiting' ? '재' : '') + EXAM_TEXT[st] + (st !== 'waiting' && e ? (e.set_code ? ' (' + setsText(e.set_code, e.set_even) + ')' : st === 'running' ? ' (선택한 학생만)' : '') : '');
             el.className = 'exam-state ' + st;
         }
-        $('btn-exam-start').disabled = !appliedClass;
-        $('btn-exam-end').disabled = !appliedClass;
+        // 반을 고르지 않아도 누를 수 있게 두고, 누르면 반을 고르라고 안내함
+        $('btn-exam-start').disabled = false;
+        $('btn-exam-end').disabled = false;
     }
     async function examAction(action) {
         if (!appliedClass) {
-            alert('먼저 반을 고르고 조회를 누르세요.');
+            const rc = assigns.filter(function (a) { return a.grade === GRADE && a.state === 'retest' && !a.used_at; })
+                .map(function (a) { return a.class; }).filter(function (v, i, s) { return s.indexOf(v) === i; }).sort();
+            alert('시험은 반별로 시작합니다. 위쪽 "반" 목록에서 반을 고르고 "조회"를 누른 뒤, 홀수출제·짝수출제를 고르고 "시험 시작"을 누르세요.' +
+                (rc.length ? '\n\n다시 응시를 허용한 학생이 있는 반: ' + rc.map(function (c) { return c + '반'; }).join(', ') : ''));
             return;
         }
         const c = Number(appliedClass);
@@ -225,8 +229,10 @@
         // 그 반이 이미 시험 중이면 그때 고른 유형을 보여 줌
         const e = appliedClass ? examOf(appliedClass) : null;
         const on = e && e.state !== 'waiting' && e.set_code;
-        $('f-set').value = on ? e.set_code : '';
-        $('f-set-even').value = on ? e.set_even || e.set_code : '';
+        if (on) {
+            $('f-set').value = e.set_code;
+            $('f-set-even').value = e.set_even || e.set_code;
+        }
         picked.clear();
         setAbsentView(false);
         render();
